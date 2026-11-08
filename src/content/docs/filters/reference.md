@@ -7,7 +7,7 @@ description: Complete reference of bundled VapourSynth filters in Vapourkit.
 
 > This page contains the complete Windows catalog. Linux exposes a curated subset whose Python and native dependencies are verified by Linux setup. Filters that require Windows-native binaries, CUDA-only plugins, Hybrid scripts, or other unverified native dependencies are hidden from the Linux filter picker. See [Platform Support](/filters/platform-support) for details.
 
-**159 filters** across 34 categories.
+**160 filters** across 34 categories.
 
 ## Categories
 
@@ -766,6 +766,31 @@ pass
 
 </details>
 
+### Guided Color Fix 
+
+AI colour correction: matches the picture's colour to the source, a step you pick, or another release loaded as a side chain (Add filter → Load Video), while keeping its detail. Ships the 2x_bndl_anicc model (CC BY-NC-SA 4.0).
+
+<details>
+<summary>Show code</summary>
+
+```python
+# Matches the colour to the reference picked on the card, keeping the detail.
+
+model       = "2x_bndl_anicc"  # The shipped model, or a path to your own PACC V4 .onnx, .safetensors or .pth.
+fp16        = True
+num_streams = 1
+backend     = "auto"  # "tensorrt", "directml", "migraphx", or "auto" to use Vapourkit's global setting.
+
+reference   = {{stage:source_id}}
+
+
+import vs_guidedcolorfix
+backend = vk_backend(backend, fp16=fp16, num_streams=num_streams)
+clip = vs_guidedcolorfix.guided_color_fix(clip, reference, model=model, backend=backend)
+```
+
+</details>
+
 ### Invert 
 
 Inverts all colors
@@ -1494,6 +1519,44 @@ clip = core.eedi3vk2.EEDI3(clip, field=field, dh=dh)
 
 </details>
 
+### IVTC (AI Fallback) 
+
+Inverse telecine for film on DVD: rebuilds the original 23.976 frames losslessly, and uses Deep Deinterlace only on frames the field matching cannot fix. Better than deinterlacing a telecined source and dropping frames. Uses CUDA with TensorRT, CPU otherwise.
+
+<details>
+<summary>Show code</summary>
+
+```python
+# Inverse telecine back to film, with Deep Deinterlace only where it fails.
+# Full Docs: https://github.com/vapoursynth/vivtc
+
+tff          = True    # Field order: True is top field first.
+deinterlacer = [1, 1]  # Deep Deinterlace for frames IVTC cannot rebuild: 1 (DDD) or 2 (DeF), luma and chroma.
+
+
+import vs_deepdeinterlace
+_match = core.resize.Bicubic(clip, format=vs.YUV420P8) if clip.format.id != vs.YUV420P8 else clip
+
+# Rebuild the film frames from matching fields. Matched on an 8-bit copy,
+# output from the full-quality clip.
+_matched = core.vivtc.VFM(_match, order=1 if tff else 0, clip2=clip)
+_flags = core.vivtc.VFM(_match, order=1 if tff else 0)
+
+# Frames VFM could not rebuild cleanly come out flagged _Combed. Only those
+# are replaced, by Deep Deinterlace's first field of the same frame; the
+# deinterlacer runs on no other frame.
+_use_cuda = VK_BACKEND == "tensorrt"
+_deint = vs_deepdeinterlace.YUV(clip, tff=tff, deinterlacer=deinterlacer, device="cuda" if _use_cuda else "cpu", fp16=_use_cuda)
+_deint = core.std.SelectEvery(_deint, 2, 0)
+_deint = core.resize.Point(_deint, format=clip.format.id) if _deint.format.id != clip.format.id else _deint
+_fixed = core.std.FrameEval(_matched, lambda n, f: _deint if f.props.get("_Combed", 0) else _matched, prop_src=_flags)
+
+# Drop the pulldown's repeated frame in each group of five: 29.97 to 23.976.
+clip = core.vivtc.VDecimate(_flags, clip2=_fixed)
+```
+
+</details>
+
 ### NNEDI3 
 
 Neural network-based deinterlacing/upscaling using NNEDI3
@@ -1690,31 +1753,24 @@ clip = QTGMC(clip, Preset='Slower', FPSDivisor=1, TFF=None)
 
 ### VIVTC 
 
-Inverse telecine to convert 30i/60i back to original 24p film
+Inverse telecine to convert 30i/60i back to original 24p film. If some frames stay combed, IVTC (AI Fallback) replaces just those.
 
 <details>
 <summary>Show code</summary>
 
 ```python
 # Inverse telecine (30i to 24p conversion)
-# Converts to 8 bit colors to function
 # Full Docs: https://github.com/vapoursynth/vivtc
-
-from vstools import vs, core
 
 order = 1  # Field order (0=bottom first, 1=top first)
 
-# Convert to YUV420P8 if needed (VFM only supports specific formats)
-original_clip = clip
-if clip.format.id not in [vs.YUV420P8, vs.YUV422P8, vs.YUV440P8, vs.YUV444P8, vs.GRAY8]:
-    clip = core.resize.Bicubic(clip, format=vs.YUV422P8)
-
-clip = core.vivtc.VFM(clip, order=order)
-clip = core.vivtc.VDecimate(clip)
-
-# Convert back to original format if it was changed
-if original_clip.format.id != clip.format.id:
-    clip = core.resize.Bicubic(clip, format=original_clip.format)
+# VFM and VDecimate measure on 8-bit pictures, so they match on an 8-bit
+# copy and output the full-quality clip (clip2): nothing is lost to the
+# measuring. original_clip is left alone, so a later step reading "the
+# source" still gets the source.
+_match = core.resize.Bicubic(clip, format=vs.YUV420P8) if clip.format.id != vs.YUV420P8 else clip
+_matched = core.vivtc.VFM(_match, order=order, clip2=clip)
+clip = core.vivtc.VDecimate(core.vivtc.VFM(_match, order=order), clip2=_matched)
 ```
 
 </details>
@@ -2084,7 +2140,10 @@ clip = vs_tiletools.mod(clip, modulus=32, mode="mirror")
 
 # Apply RIFE
 clip = core.resize.Bilinear(clip, format=vs.RGBH if fp16 else vs.RGBS, matrix_in_s="709")
+rife_input = clip
 clip = RIFE(clip, multi=multi, model=model, backend=backend)
+# Each new frame lasts its share of the source frame it starts from
+clip = vk_interpolated_timing(clip, rife_input, multi)
 
 # Crop back to original dimensions
 clip = vs_tiletools.crop(clip)
@@ -2294,7 +2353,7 @@ clip = core.std.SelectEvery(clip, cycle=cycle, offsets=[offsets])
 
 ### sRestore 
 
-Restores original framerate by detecting and removing duplicate frames
+Restores the original frame rate by dropping duplicate and blended frames, e.g. after a bob deinterlacer. Defaults to NTSC film (23.976); set frate = None for a PAL show converted to NTSC (25).
 
 <details>
 <summary>Show code</summary>
@@ -2302,6 +2361,10 @@ Restores original framerate by detecting and removing duplicate frames
 ```python
 # Restore original framerate from telecined/decimated content
 # From hybrid_filters/srestore.py
+
+# The frame rate to restore. None restores 25 fps from a 59.94 or 29.97 clip:
+# right for a PAL show converted to NTSC, wrong for NTSC film, which is 24000/1001.
+frate = 24000/1001
 import sys
 sys.path.insert(0, r'hybrid_filters')
 
@@ -2326,7 +2389,7 @@ if 'vsutil' not in sys.modules:
 
 from srestore import sRestoreMUVs
 
-clip = sRestoreMUVs(clip, frate=None, omode=6, mode=2, thresh=16)
+clip = sRestoreMUVs(clip, frate=frate, omode=6, mode=2, thresh=16)
 ```
 
 </details>
@@ -3343,7 +3406,7 @@ clip = SpotLess(clip, radT=1, thsad=10000, chroma=True, truemotion=True, smoothe
 
 ### sRestore 
 
-Restores original framerate by detecting and removing duplicate frames
+Restores the original frame rate by dropping duplicate and blended frames, e.g. after a bob deinterlacer. Defaults to NTSC film (23.976); set frate = None for a PAL show converted to NTSC (25).
 
 <details>
 <summary>Show code</summary>
@@ -3351,6 +3414,10 @@ Restores original framerate by detecting and removing duplicate frames
 ```python
 # Restore original framerate from telecined/decimated content
 # From hybrid_filters/srestore.py
+
+# The frame rate to restore. None restores 25 fps from a 59.94 or 29.97 clip:
+# right for a PAL show converted to NTSC, wrong for NTSC film, which is 24000/1001.
+frate = 24000/1001
 import sys
 sys.path.insert(0, r'hybrid_filters')
 
@@ -3375,7 +3442,7 @@ if 'vsutil' not in sys.modules:
 
 from srestore import sRestoreMUVs
 
-clip = sRestoreMUVs(clip, frate=None, omode=6, mode=2, thresh=16)
+clip = sRestoreMUVs(clip, frate=frate, omode=6, mode=2, thresh=16)
 ```
 
 </details>
@@ -4289,137 +4356,6 @@ clip = basic_resize.pixel(clip, width=720, height=480, kernel="bilinear")
 
 ## Restoration
 
-### DLSS Neural Uplift 
-
-DLSS neural image enhancement with adjustable processing resolution.
-
-<details>
-<summary>Show code</summary>
-
-```python
-# DLSS-NR ("Neural Uplift", the DLSS 5 generation) run as a 1:1 enhancement pass.
-# Requires: an NVIDIA RTX GPU, driver 570+, vsdlssnr.dll and nvngx_dlssnr.dll
-# in the VapourSynth plugins folder. NVIDIA does not ship nvngx_dlssnr.dll with the driver.
-# The official DLL is included with NBA 2K27 and requires RTX 50 series.
-# RTX 20, 30, 40 and 50 series work with a patched DLL found elsewhere online.
-# Vapourkit does not provide patched DLLs.
-#
-# This is NOT an upscaler - the snippet pins its scaling ratio to 1.0 - so put it at the END
-# of the chain, after whatever changed the resolution.
-
-style           = {{style}}  # 0-2. Style block baked into the weights; 0 is neutral.
-working_scale   = {{working_scale}}  # 0.25-1.0. Try 0.75, then 0.5 for less model work.
-                        # Only the enhancement runs small; source detail and output size stay intact.
-style_strength  = {{style_strength}}  # 0-1. How far the selected style is blended in.
-intensity       = {{intensity}}       # 0-1. Wet/dry blend against the original.
-local_structure = {{local_structure}} # Detail enhancement strength; needs auto_mask.
-skin_structure  = {{skin_structure}}  # -1 means "use local_structure".
-auto_mask       = {{auto_mask}}  # Let the model derive its own protection mask rather than enhancing
-                        # every pixel uniformly. Turning this off also disables both
-                        # structure strengths, which are only applied through that mask.
-auto_motion     = {{auto_motion}}  # Generate current->previous motion on the GPU when the D3D12 Video
-                        # estimator is available. A renderer-supplied motion clip still wins.
-
-# Colour space here is a correctness requirement, not a tuning choice. The model is LDR-clamped
-# and trained on tonemapped, sRGB-ENCODED frames; hand it linear light and it reads the values
-# as though they were already gamma-encoded, which shows up as lifted blacks and washed-out
-# greys. HDR (PQ/HLG) sources must be tonemapped to SDR before this point.
-src_format = clip.format
-is_rgb = src_format.color_family == vs.RGB
-
-# Resolve colourimetry once from the source. The main script supplies its project defaults only
-# when a source is untagged. An RGB source defaults to sRGB/full range, not BT.709/limited.
-#
-# Resize gives frame properties priority over *_in arguments, so resolving and stamping these
-# properties before the first conversion makes both legs of this round trip agree. It also keeps
-# a correct source tag from being silently re-encoded as BT.709 on output.
-source_props = clip.get_frame(0).props
-fallback_matrix = vs.MATRIX_BT709 if default_matrix == "709" else vs.MATRIX_ST170_M
-fallback_transfer = vs.TRANSFER_BT709 if default_transfer == "709" else vs.TRANSFER_BT601
-
-def known_colour_prop(name, fallback):
-    value = source_props.get(name, fallback)
-    return fallback if value == 2 else value  # ITU-T H.273: 2 = unspecified.
-
-src_matrix = known_colour_prop("_Matrix", fallback_matrix)
-src_transfer = known_colour_prop(
-    "_Transfer", vs.TRANSFER_IEC_61966_2_1 if is_rgb else fallback_transfer
-)
-src_range = source_props.get(
-    "_Range", vs.RANGE_FULL if is_rgb else vs.RANGE_LIMITED
-)
-if src_range not in (vs.RANGE_LIMITED, vs.RANGE_FULL):
-    src_range = vs.RANGE_FULL if is_rgb else vs.RANGE_LIMITED
-
-if is_rgb:
-    clip = core.std.SetFrameProps(clip, _Transfer=src_transfer, _Range=src_range)
-else:
-    clip = core.std.SetFrameProps(
-        clip, _Matrix=src_matrix, _Transfer=src_transfer, _Range=src_range
-    )
-
-to_srgb = dict(
-    format=vs.RGBS, transfer=vs.TRANSFER_IEC_61966_2_1, range=vs.RANGE_FULL
-)
-
-rgb = core.resize.Bicubic(clip, **to_srgb)
-
-if not 0.25 <= working_scale <= 1.0:
-    raise ValueError("DLSS Neural Uplift: working_scale must be between 0.25 and 1.0")
-
-nr_input = rgb
-if working_scale < 1.0:
-    # Round down to even dimensions for the automatic motion estimator, without enlarging tiny clips.
-    nr_width = min(rgb.width, max(2, int(rgb.width * working_scale) // 2 * 2))
-    nr_height = min(rgb.height, max(2, int(rgb.height * working_scale) // 2 * 2))
-    nr_input = core.resize.Bilinear(rgb, width=nr_width, height=nr_height)
-
-nr_output = core.dlssnr.Enhance(
-    nr_input,
-    style=style,
-    intensity=intensity,
-    style_strength=style_strength,
-    local_structure=local_structure,
-    skin_structure=skin_structure,
-    auto_mask=auto_mask,
-    auto_motion=auto_motion,
-)
-
-if nr_input.width != rgb.width or nr_input.height != rgb.height:
-    # Matched residual: original + upsample(NR(small) - small).
-    # Bilinear is linear, so subtracting first saves a full-resolution resize and subtraction.
-    nr_delta = core.std.Expr([nr_output, nr_input], "x y -")
-    nr_delta = core.resize.Bilinear(nr_delta, width=rgb.width, height=rgb.height)
-    # One limit shared by R/G/B keeps the edit within SDR range without bending its direction.
-    # Plane rotations share storage and let one expression see all three colour channels.
-    # Fuse limiting and composition instead of writing several full-size intermediate frames.
-    nr_inputs = [core.std.ShufflePlanes(c, order, vs.RGB)
-                 for c in (rgb, nr_delta) for order in ([0, 1, 2], [1, 2, 0], [2, 0, 1])]
-    def nr_channel_limit(base, delta):
-        return (f"{delta} 0 > 1 {base} - {delta} 0.00000001 max / "
-                f"{delta} 0 < {base} 0 {delta} - 0.00000001 max / 1 ? ? 0 max 1 min")
-    nr_bound = (nr_channel_limit("x", "a") + " " + nr_channel_limit("y", "b") + " min "
-                + nr_channel_limit("z", "c") + " min")
-    nr_expr = core.akarin.Expr if hasattr(core, "akarin") else core.std.Expr
-    rgb = nr_expr(nr_inputs, nr_bound + " a * x + 0 max 1 min")
-else:
-    rgb = nr_output
-
-from_srgb = dict(
-    format=src_format.id,
-    transfer_in=vs.TRANSFER_IEC_61966_2_1,
-    transfer=src_transfer,
-    range_in=vs.RANGE_FULL,
-    range=src_range,
-)
-if not is_rgb:
-    from_srgb["matrix"] = src_matrix
-
-clip = core.resize.Bicubic(rgb, **from_srgb)
-```
-
-</details>
-
 ### Dot Crawl Reducer 
 
 Spatial and temporal dot crawl reducer most effective in static or low motion scenes.
@@ -4480,6 +4416,31 @@ clip = vsdehalo.fine_dehalo(
     exclude=True,   edgeproc=0.0,     contra=0.0,
     pre_ss=1,       planes=0,         attach_masks=False,
 )
+```
+
+</details>
+
+### Guided Color Fix 
+
+AI colour correction: matches the picture's colour to the source, a step you pick, or another release loaded as a side chain (Add filter → Load Video), while keeping its detail. Ships the 2x_bndl_anicc model (CC BY-NC-SA 4.0).
+
+<details>
+<summary>Show code</summary>
+
+```python
+# Matches the colour to the reference picked on the card, keeping the detail.
+
+model       = "2x_bndl_anicc"  # The shipped model, or a path to your own PACC V4 .onnx, .safetensors or .pth.
+fp16        = True
+num_streams = 1
+backend     = "auto"  # "tensorrt", "directml", "migraphx", or "auto" to use Vapourkit's global setting.
+
+reference   = {{stage:source_id}}
+
+
+import vs_guidedcolorfix
+backend = vk_backend(backend, fp16=fp16, num_streams=num_streams)
+clip = vs_guidedcolorfix.guided_color_fix(clip, reference, model=model, backend=backend)
 ```
 
 </details>
@@ -4657,137 +4618,6 @@ original = clip  # Store original or downscaled version
 
 # For demonstration
 clip = contrasharpening(clip, clip)
-```
-
-</details>
-
-### DLSS Neural Uplift 
-
-DLSS neural image enhancement with adjustable processing resolution.
-
-<details>
-<summary>Show code</summary>
-
-```python
-# DLSS-NR ("Neural Uplift", the DLSS 5 generation) run as a 1:1 enhancement pass.
-# Requires: an NVIDIA RTX GPU, driver 570+, vsdlssnr.dll and nvngx_dlssnr.dll
-# in the VapourSynth plugins folder. NVIDIA does not ship nvngx_dlssnr.dll with the driver.
-# The official DLL is included with NBA 2K27 and requires RTX 50 series.
-# RTX 20, 30, 40 and 50 series work with a patched DLL found elsewhere online.
-# Vapourkit does not provide patched DLLs.
-#
-# This is NOT an upscaler - the snippet pins its scaling ratio to 1.0 - so put it at the END
-# of the chain, after whatever changed the resolution.
-
-style           = {{style}}  # 0-2. Style block baked into the weights; 0 is neutral.
-working_scale   = {{working_scale}}  # 0.25-1.0. Try 0.75, then 0.5 for less model work.
-                        # Only the enhancement runs small; source detail and output size stay intact.
-style_strength  = {{style_strength}}  # 0-1. How far the selected style is blended in.
-intensity       = {{intensity}}       # 0-1. Wet/dry blend against the original.
-local_structure = {{local_structure}} # Detail enhancement strength; needs auto_mask.
-skin_structure  = {{skin_structure}}  # -1 means "use local_structure".
-auto_mask       = {{auto_mask}}  # Let the model derive its own protection mask rather than enhancing
-                        # every pixel uniformly. Turning this off also disables both
-                        # structure strengths, which are only applied through that mask.
-auto_motion     = {{auto_motion}}  # Generate current->previous motion on the GPU when the D3D12 Video
-                        # estimator is available. A renderer-supplied motion clip still wins.
-
-# Colour space here is a correctness requirement, not a tuning choice. The model is LDR-clamped
-# and trained on tonemapped, sRGB-ENCODED frames; hand it linear light and it reads the values
-# as though they were already gamma-encoded, which shows up as lifted blacks and washed-out
-# greys. HDR (PQ/HLG) sources must be tonemapped to SDR before this point.
-src_format = clip.format
-is_rgb = src_format.color_family == vs.RGB
-
-# Resolve colourimetry once from the source. The main script supplies its project defaults only
-# when a source is untagged. An RGB source defaults to sRGB/full range, not BT.709/limited.
-#
-# Resize gives frame properties priority over *_in arguments, so resolving and stamping these
-# properties before the first conversion makes both legs of this round trip agree. It also keeps
-# a correct source tag from being silently re-encoded as BT.709 on output.
-source_props = clip.get_frame(0).props
-fallback_matrix = vs.MATRIX_BT709 if default_matrix == "709" else vs.MATRIX_ST170_M
-fallback_transfer = vs.TRANSFER_BT709 if default_transfer == "709" else vs.TRANSFER_BT601
-
-def known_colour_prop(name, fallback):
-    value = source_props.get(name, fallback)
-    return fallback if value == 2 else value  # ITU-T H.273: 2 = unspecified.
-
-src_matrix = known_colour_prop("_Matrix", fallback_matrix)
-src_transfer = known_colour_prop(
-    "_Transfer", vs.TRANSFER_IEC_61966_2_1 if is_rgb else fallback_transfer
-)
-src_range = source_props.get(
-    "_Range", vs.RANGE_FULL if is_rgb else vs.RANGE_LIMITED
-)
-if src_range not in (vs.RANGE_LIMITED, vs.RANGE_FULL):
-    src_range = vs.RANGE_FULL if is_rgb else vs.RANGE_LIMITED
-
-if is_rgb:
-    clip = core.std.SetFrameProps(clip, _Transfer=src_transfer, _Range=src_range)
-else:
-    clip = core.std.SetFrameProps(
-        clip, _Matrix=src_matrix, _Transfer=src_transfer, _Range=src_range
-    )
-
-to_srgb = dict(
-    format=vs.RGBS, transfer=vs.TRANSFER_IEC_61966_2_1, range=vs.RANGE_FULL
-)
-
-rgb = core.resize.Bicubic(clip, **to_srgb)
-
-if not 0.25 <= working_scale <= 1.0:
-    raise ValueError("DLSS Neural Uplift: working_scale must be between 0.25 and 1.0")
-
-nr_input = rgb
-if working_scale < 1.0:
-    # Round down to even dimensions for the automatic motion estimator, without enlarging tiny clips.
-    nr_width = min(rgb.width, max(2, int(rgb.width * working_scale) // 2 * 2))
-    nr_height = min(rgb.height, max(2, int(rgb.height * working_scale) // 2 * 2))
-    nr_input = core.resize.Bilinear(rgb, width=nr_width, height=nr_height)
-
-nr_output = core.dlssnr.Enhance(
-    nr_input,
-    style=style,
-    intensity=intensity,
-    style_strength=style_strength,
-    local_structure=local_structure,
-    skin_structure=skin_structure,
-    auto_mask=auto_mask,
-    auto_motion=auto_motion,
-)
-
-if nr_input.width != rgb.width or nr_input.height != rgb.height:
-    # Matched residual: original + upsample(NR(small) - small).
-    # Bilinear is linear, so subtracting first saves a full-resolution resize and subtraction.
-    nr_delta = core.std.Expr([nr_output, nr_input], "x y -")
-    nr_delta = core.resize.Bilinear(nr_delta, width=rgb.width, height=rgb.height)
-    # One limit shared by R/G/B keeps the edit within SDR range without bending its direction.
-    # Plane rotations share storage and let one expression see all three colour channels.
-    # Fuse limiting and composition instead of writing several full-size intermediate frames.
-    nr_inputs = [core.std.ShufflePlanes(c, order, vs.RGB)
-                 for c in (rgb, nr_delta) for order in ([0, 1, 2], [1, 2, 0], [2, 0, 1])]
-    def nr_channel_limit(base, delta):
-        return (f"{delta} 0 > 1 {base} - {delta} 0.00000001 max / "
-                f"{delta} 0 < {base} 0 {delta} - 0.00000001 max / 1 ? ? 0 max 1 min")
-    nr_bound = (nr_channel_limit("x", "a") + " " + nr_channel_limit("y", "b") + " min "
-                + nr_channel_limit("z", "c") + " min")
-    nr_expr = core.akarin.Expr if hasattr(core, "akarin") else core.std.Expr
-    rgb = nr_expr(nr_inputs, nr_bound + " a * x + 0 max 1 min")
-else:
-    rgb = nr_output
-
-from_srgb = dict(
-    format=src_format.id,
-    transfer_in=vs.TRANSFER_IEC_61966_2_1,
-    transfer=src_transfer,
-    range_in=vs.RANGE_FULL,
-    range=src_range,
-)
-if not is_rgb:
-    from_srgb["matrix"] = src_matrix
-
-clip = core.resize.Bicubic(rgb, **from_srgb)
 ```
 
 </details>
@@ -5037,33 +4867,64 @@ clip = core.resize.Point(clip, format=vs.YUV444P16, matrix_s=709)
 
 ## Telecine
 
+### IVTC (AI Fallback) 
+
+Inverse telecine for film on DVD: rebuilds the original 23.976 frames losslessly, and uses Deep Deinterlace only on frames the field matching cannot fix. Better than deinterlacing a telecined source and dropping frames. Uses CUDA with TensorRT, CPU otherwise.
+
+<details>
+<summary>Show code</summary>
+
+```python
+# Inverse telecine back to film, with Deep Deinterlace only where it fails.
+# Full Docs: https://github.com/vapoursynth/vivtc
+
+tff          = True    # Field order: True is top field first.
+deinterlacer = [1, 1]  # Deep Deinterlace for frames IVTC cannot rebuild: 1 (DDD) or 2 (DeF), luma and chroma.
+
+
+import vs_deepdeinterlace
+_match = core.resize.Bicubic(clip, format=vs.YUV420P8) if clip.format.id != vs.YUV420P8 else clip
+
+# Rebuild the film frames from matching fields. Matched on an 8-bit copy,
+# output from the full-quality clip.
+_matched = core.vivtc.VFM(_match, order=1 if tff else 0, clip2=clip)
+_flags = core.vivtc.VFM(_match, order=1 if tff else 0)
+
+# Frames VFM could not rebuild cleanly come out flagged _Combed. Only those
+# are replaced, by Deep Deinterlace's first field of the same frame; the
+# deinterlacer runs on no other frame.
+_use_cuda = VK_BACKEND == "tensorrt"
+_deint = vs_deepdeinterlace.YUV(clip, tff=tff, deinterlacer=deinterlacer, device="cuda" if _use_cuda else "cpu", fp16=_use_cuda)
+_deint = core.std.SelectEvery(_deint, 2, 0)
+_deint = core.resize.Point(_deint, format=clip.format.id) if _deint.format.id != clip.format.id else _deint
+_fixed = core.std.FrameEval(_matched, lambda n, f: _deint if f.props.get("_Combed", 0) else _matched, prop_src=_flags)
+
+# Drop the pulldown's repeated frame in each group of five: 29.97 to 23.976.
+clip = core.vivtc.VDecimate(_flags, clip2=_fixed)
+```
+
+</details>
+
 ### VIVTC 
 
-Inverse telecine to convert 30i/60i back to original 24p film
+Inverse telecine to convert 30i/60i back to original 24p film. If some frames stay combed, IVTC (AI Fallback) replaces just those.
 
 <details>
 <summary>Show code</summary>
 
 ```python
 # Inverse telecine (30i to 24p conversion)
-# Converts to 8 bit colors to function
 # Full Docs: https://github.com/vapoursynth/vivtc
-
-from vstools import vs, core
 
 order = 1  # Field order (0=bottom first, 1=top first)
 
-# Convert to YUV420P8 if needed (VFM only supports specific formats)
-original_clip = clip
-if clip.format.id not in [vs.YUV420P8, vs.YUV422P8, vs.YUV440P8, vs.YUV444P8, vs.GRAY8]:
-    clip = core.resize.Bicubic(clip, format=vs.YUV422P8)
-
-clip = core.vivtc.VFM(clip, order=order)
-clip = core.vivtc.VDecimate(clip)
-
-# Convert back to original format if it was changed
-if original_clip.format.id != clip.format.id:
-    clip = core.resize.Bicubic(clip, format=original_clip.format)
+# VFM and VDecimate measure on 8-bit pictures, so they match on an 8-bit
+# copy and output the full-quality clip (clip2): nothing is lost to the
+# measuring. original_clip is left alone, so a later step reading "the
+# source" still gets the source.
+_match = core.resize.Bicubic(clip, format=vs.YUV420P8) if clip.format.id != vs.YUV420P8 else clip
+_matched = core.vivtc.VFM(_match, order=order, clip2=clip)
+clip = core.vivtc.VDecimate(core.vivtc.VFM(_match, order=order), clip2=_matched)
 ```
 
 </details>

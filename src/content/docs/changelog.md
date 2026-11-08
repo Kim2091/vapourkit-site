@@ -17,11 +17,10 @@ Until now, installing a new Vapourkit over an old one deleted the whole `data` f
 - **Portable users:** extract 2.1 over your existing folder, keeping `data`, as before
 - **Uninstalling** removes everything, including the long-path files the old uninstaller left behind, so the install folder no longer lingers after an uninstall
 - **What an update does to an existing install, and how it tells you:** you don't have to reinstall plugins to get a release's fixes. On the first launch after an update, Vapourkit brings your install up to date and then shows a notice listing what it did. The notice stays in Settings → Last Update until every decision in it is made
-  - **Filters you haven't edited** are updated to the new version, or removed if the release dropped them. This release updates 40 and removes 14
+  - **Filters you haven't edited** are updated to the new version, or removed if the release dropped them. This release updates 42 and removes 14
   - **Filters you have edited** are never changed without asking. If the release changed a filter you edited, the notice offers *Use new version* or *Keep mine*. If it dropped one, the notice offers *Remove* or *Keep*, and names the replacement when the filter was only renamed. Your copy is saved to `data\config\template-backups` before anything replaces or removes it. An edit made to a filter the release didn't change is left alone and not mentioned
   - **Filters you deleted** stay deleted. Updates used to put them back
   - **Python packages** are checked against the list this version installs. Anything missing or below its minimum version is installed: this release, `vapoursynth-timecube` (fast LUTs) and `vs_undistort>=2.3.1`. This needs an internet connection once. If it fails, the app still starts and tries again a day later
-  - **Vapourkit's own DLSS plugin** (`vsdlssnr.dll`) is replaced when the bundled build differs
   - **VapourSynth scripts** (the Hybrid scripts and the bundled script pack) are versioned too. An update replaces the ones you haven't edited when a release changes them, keeps any you edited and lists them in the notice, and downloads nothing when nothing changed. Reinstalling plugins restores every shipped script, saving your edited ones to `data\config\script-backups` first
   - **Saved workflows are never touched**: each step keeps its own copy of the filter's code
   - How it knows: `data\config\installed-components.json` records the version of every filter, plugin and script Vapourkit put into your install, so later updates can tell its files from your changes
@@ -40,6 +39,9 @@ Until now, installing a new Vapourkit over an old one deleted the whole `data` f
   - Plugin DLLs that vanish right after extraction are reported as antivirus quarantine, naming the folder to exclude, instead of failing later with a missing-plugin error
 - On Linux, setup runs `vapoursynth config`, which fixes "Failed to initialize VSScript" on first launch (not yet tested on a Linux machine)
 - **The dependency check runs once per launch.** It could run twice at once, and the two runs could spoil each other's files; this was the cause of the occasional "Failed to write the trtexec shim" in logs
+- **Only one thing changes the Python environment at a time.** The launch-time repairs, plugin installs, the vs-mlrt update and the vs-view install now take turns instead of running pip into the same environment at once. A plugin install that has to wait says *Waiting for another Python package operation…*
+- The vs-mlrt update retries a dropped connection and reports a failure in a plain sentence, as plugin installs do, instead of pip's raw output
+- Plugins read as not installed when any package the install asks for is missing. Before, only 9 of them were checked
 
 ### Colour grading
 - Colour grading is a step in the filter chain, so it can sit anywhere: before the model to fix the source, after it to finish the result, or both. Reorder or disable it like any other step
@@ -61,18 +63,58 @@ Until now, installing a new Vapourkit over an old one deleted the whole `data` f
 - Inspect can be cancelled while it's opening, even mid engine build
 - **Removed:** the "Preview selection" button, which rendered a segment to a temp file. Playback plus loop replaces it. Preview errors now show as a toast
 - Fixed the timeline seeking to the wrong moment on steps that change the clip length (e.g. a bob deinterlacer), and being off by the segment's in point
+- Opening Inspect evaluates the chain once instead of twice, so it opens sooner after a chain change, and an engine build still shows its banner. An error opening it shows the Python exception instead of vspipe's whole output
 
-### DLSS Neural Uplift (NVIDIA)
-- New filter backed by NVIDIA's DLSS-NR model, with Vapourkit's own VapourSynth plugin (`vsdlssnr.dll`, bundled)
-- It needs `nvngx_dlssnr.dll`, which NVIDIA doesn't distribute on its own (it ships inside games that use DLSS 5). Import your copy with the file picker, either from the Plugins modal or from the bar that appears when a workflow needs it. The picker checks you chose the right DLL and not one of its lookalikes
-- About 2x faster than the first build: 4K goes from ~19.5 to ~37 fps, and 1440p from ~34 to ~53 fps (RTX 5080)
-- Optional motion vectors and depth inputs, plus automatic motion estimation on the GPU (on by default). A Vulkan backend is available and off by default
-- `working_scale` runs the model on a downscaled copy and puts the detail back. Measured at 4K: ~26 fps at 0.75 and ~31 fps at 0.5, against ~17 at 1.0. Check faces and fine texture when using it
-- Fixed several filter instances breaking each other (e.g. a preview and an encode at once)
-- The official DLL is Blackwell-only. The filter no longer claims RTX 20 to 40 series can't work with it
+### MIGraphX backend (AMD)
+- New inference backend for AMD GPUs, built on vs-mlrt's MIGraphX plugin. Pick it from the backend menu, globally or per step. DirectML stays the default on AMD
+- There's no build step at import. The first render at a new resolution compiles the model for that size, with a build banner while it works (expect minutes), and later renders reuse the result
+- **Windows:** needs an RX 6800-class (gfx1030) or RDNA3-or-newer GPU and a current AMD driver. The plugin and its HIP runtime aren't on PyPI, so AMD installs download them from the vs-mlrt release (68 MB, 383 MB on disk); existing AMD installs fetch them in the background on the next launch. On a GPU or driver MIGraphX can't use, a render stops with a message saying to switch to DirectML or NCNN
+- **Linux:** needs ROCm with MIGraphX installed on the system (`migraphx-driver` on `PATH`, or under `$ROCM_PATH`/`/opt/rocm`)
+- Models whose input is 5-D (some multi-frame VSR architectures) aren't supported by MIGraphX and say so; 4-D models, including frame-stacked VSR, work
+- Not yet tested on AMD hardware
+
+### Queue
+- **Fixed: filters disappearing after a restart.** Opening the queue sets the project's chain aside and editing a queue item shows that item's chain; the set-aside copy was only kept in memory, so restarting with the queue open and closing it left the item's chain in place of the project's. It is now kept across restarts
+- **Fixed: queue item settings reverting.** Edits made just before closing the app are now saved as it closes (they were saved on a delay that closing cut short); selecting a completed item no longer drops the last edit to the item being edited; an item's encoding settings (FFmpeg arguments, processing format, colorimetry) are loaded when it is selected instead of being overwritten by the current ones; and undo no longer reaches back into a different item's chain
+- **Fixed: closing the queue while editing an item saved the project's chain and settings into that item**, and reset the project's segment
+- **Fixed: adding several videos at once opened the queue without setting the project aside**, so closing it kept a queue item's chain as the project's
+- Restarting while editing a queue item picks the editing back up, instead of showing the item's settings with nowhere for edits to go
+- The queue is saved promptly while it runs: an item finishing, starting or failing is written at once, and progress at least every 10 s. A crash mid-batch no longer re-encodes finished items
+- Items that are processing or done no longer take edits, so what is stored is what was rendered
+- **Fixed: Stop during the start of a run was ignored.** Stopping while a run was still evaluating the chain (which includes building a TensorRT engine) let the encode start anyway, and it could no longer be stopped. It now stops. Quitting also stops an encode that is still shutting down, and any Align in progress
+- **Each queue item renders with its own FFmpeg arguments, processing format and colorimetry.** Before, every item used whatever the main window showed when it started
+- **Fixed: running the queue changed the project.** Starting an item loaded it into the main window, which reset the project's segment and could point the finished-video preview at the wrong file. The queue now shows the running item in its own panel and progress bar, and the progress bar moves (it stayed at 0)
+- Viewing a completed item no longer writes its settings into the project, and project edits made while the queue is open with nothing selected survive closing it
+- Stopping the queue no longer loads the stopped item's partial file or marks the item as failed
+- Choosing an output file while editing a queue item saves it to that item
+- **Fixed: the settings and queue files could be corrupted, then replaced with defaults.** Saves made in quick succession (selecting a queue item writes five) could interleave into invalid JSON, and the next start silently started over. Writes are now atomic and ordered, and a file that cannot be read is moved aside (`*.unreadable-<time>.json`) rather than saved over
+
+### Workflows
+- **New: edit a filter in place.** An Edit button on a step's card (and the pencil in the filter picker) opens one dialog for the filter's name, categories, description and code, and saves it as the same filter, no deleting and re-importing, no duplicate. Steps using it follow a rename, and get the new code unless their own code was changed
+- A loaded workflow can still be cleared after a restart (its "before" state is kept), and clearing it puts the backend back too
+- Workflow files now carry the default backend
+- Align and Generate LUT apply their result to the chain as it is when they finish, keeping edits made meanwhile; if a different chain was loaded in between, they leave it alone and say so
+- Code typed into a step and not yet committed is saved when the app closes
+- Importing filters, saving or renaming a template, or importing a .vkfilter asks before replacing an existing template with the same name
+- **Encoding: Advanced mode no longer gets stuck on.** Simple or Advanced is now saved with the settings (the project's, each queue item's and each workflow file's), and only that choice decides what is encoded. Before, the mode was guessed from the FFmpeg arguments, so a fresh install opened in Advanced mode and encoded with those arguments, and switching modes could write old arguments over the current settings
+  - Both halves are kept: the simple settings and the typed arguments survive switching back and forth, so switching never asks to replace anything. *Copy from simple settings* fills the arguments from the simple controls
+  - Existing settings open in Simple mode when the simple controls can show their arguments, and otherwise in Advanced mode with the arguments unchanged and the simple controls set to their codec
+  - MP4 and MOV output gets `-movflags +faststart` unless the arguments set movflags themselves
+  - Quoted values in the FFmpeg and video-compare arguments (`-metadata "title=My Video"`) stay one argument
+  - A render started right after changing a setting uses the new value
+- Confirmations (delete, replace, overwrite, reinstall) use the app's own dialog instead of the system one, veiled in privacy mode; Escape cancels, and destructive ones start on Cancel
+- Escape closes only the topmost dialog. In the Edit Model dialog it closed the whole model picker
+- Renaming a model keeps it in Favourites and Recent
+- Ctrl+Shift+Z redoes, as well as Ctrl+Y
+- Crop, Color Grade and Crop (Auto) with edited settings or description are no longer replaced or removed silently by an update: the update notice asks, as it does for other edited filters
 
 ### Filters
 - **New: Grain Synth.** Adds film grain fitted to real sources, with two models: `mega_v1` (stronger, harsher) and `real_v5` (softer). Apply it after upscaling, at the final resolution. The grain is the same on every render of a frame, and it runs on CUDA with TensorRT or on the CPU otherwise
+- **New: IVTC (AI Fallback).** Inverse telecine for film on DVD that rebuilds the original 23.976 frames losslessly and runs Deep Deinterlace only on the frames field matching leaves combed (credits laid over film on video, edits that break the cadence). On a telecined Hokuto no Ken episode that is about 1 frame in 400, so it runs at IVTC speed. Use it instead of deinterlacing to 59.94 and dropping frames
+- **VIVTC** keeps full bit depth and 4:2:0 instead of passing through 8-bit 4:2:2, and no longer replaces `original_clip`, which made a later step reading "the source" get the un-IVTC'd 29.97 clip
+- **sRestore** restores NTSC film (23.976) by default; it restored 25 fps, which only suits PAL shows converted to NTSC
+- **New: side chains.** Add a Load Video step to bring in a second video (another release, a reference) and drag steps into it to run on that video only; a step like Guided Color Fix can then read it. **Align** lines it up with the main source: timing (offset, speed, sections where the releases are cut differently) and framing (crop, scale and position, which can change partway). On Hokuto no Ken ep. 1 the reference sat 2% larger and up to 10 px off; aligned, it is within 1 px and colour stays on the lines. Aligning an episode takes about 30 s on the GPU
+- **New: Guided Color Fix.** An AI colour correction (PACC V4) that matches an upscale's or restoration's colour to the source, or to any step you pick, while keeping its detail. Ships the `2x_bndl_anicc` model (CC BY-NC-SA 4.0), and also takes your own PACC V4 `.onnx`, `.safetensors` or `.pth`. Runs on every inference backend: about 9 fps at 1080p and 2 fps at 4K with TensorRT fp16 on an RTX 5080 Laptop. Each frame is checked against its reference first, by outlines and by layout (where light and dark sit, so a glow, sky or flash with few lines still matches): it is corrected against the best-matching reference frame within 3 either side, picking by colour where outlines tie (flashes, fades). Whether to correct is decided per scene: a scene that mostly matches is corrected throughout, and one that mostly does not (credits one release lacks) is passed through whole, so nothing flickers between corrected and not. On Hokuto no Ken ep. 1, 99.9% of frames before the ending are corrected, against 91% before. Frames with no detail in either release (black, a flash) are only moved to the reference's average colour, so faint captions and shapes in them are kept. Each reference frame is also warped onto its frame before correcting: a displacement field measured tile by tile, then refined per pixel, so pans, zooms, layers moving at different speeds and characters moving across a background no longer give doubled lines (misalignment median 2.1 px to 0.14 px; 99th percentile 6.5 to 1.5). Where the reference still disagrees after that (a drawing timed differently, a frame that release blended), its shapes are blurred there, so only its colour is taken. Matching and warping run on the GPU: about 50 fps at 480p, where the model alone runs at 140
 - Every shipped filter is now checked against the real VapourSynth core, at both ends of the clip. **All 151 build and render**
 - 37 filters that failed to build now work, most of them broken by upstream renames: Detail/Luma/Ridge/Difference/Normalize Mask, MC_Degrain, Binarize Mask, Maximum/Minimum and their combinations, Clense, Grain Stabilize, EEDI3, Warp Sharp, Temporal Median, SpotLess, the four descalers, Undistort, and more
 - Also fixed: QTGMC (Old) on every preset, Guided Filter (refused every real source), Read Image, GradFun3, Add Duplicates, Replace Multiple Frames, LUTDeCrawl (now works at 10-bit instead of 8)
@@ -87,7 +129,15 @@ Until now, installing a new Vapourkit over an old one deleted the whole `data` f
 - The model licenses in About are up to date: AnimeJaNai V2 is listed, and AnimeJaNai HD V3 covers its Sharp1 variant
 - BF16 TensorRT engines no longer produce corrupt output
 - Model precision is read from the ONNX graph, so BF16 models import correctly. Auto-build now actually builds BF16 models as BF16
+- Editing a model offers the same precisions as importing it, taken from the backend instead of assuming TensorRT
+- Building a TensorRT engine no longer flashes a console window, and the import progress bar no longer jumps backwards
+- A render probes the video once and evaluates the chain once before encoding, instead of three and two times, so it starts sooner (most noticeably with a model that takes a while to load)
 - The quality slider now works on hardware encoders (NVENC, AMF, QSV). Before, it had no effect, and every quality setting produced the same few-Mbps output
+- **Variable frame rate videos keep their timing.** Phone and screen recordings, and other videos whose frame rate changes, came out at one constant average rate, so the picture drifted away from the audio (by over 300 ms on a 60/30 fps test clip). Every frame now keeps its own timestamp, in MP4 and MKV, and the log says when a source has a variable frame rate
+  - RIFE keeps the timing too: each new frame gets its share of the frame it starts from. A step that sets a rate on purpose (Assume FPS, Change FPS, decimation) still gives a constant rate
+  - A segment's audio is cut at the real time of its first frame instead of frame number ÷ frame rate, which was off by up to a few hundred ms on a variable rate source and drifted a little even at 23.976 fps
+  - A video that starts later than its audio (a common camera and capture quirk) no longer comes out with the audio early by that gap
+  - Temporal (multi-frame) models gave each frame the properties of the frame two before it, such as its duration and scene-change flags. Each frame keeps its own now
 
 ### Other
 - **Built-in filters no longer vanish.** 2.1 took any missing built-in filter as one you deleted and never put it back, so a filter removed by anything else was gone for good. Vapourkit now records a delete when you make it in the app, and restores at launch any built-in filter that is missing without one
@@ -103,6 +153,7 @@ Until now, installing a new Vapourkit over an old one deleted the whole `data` f
 - TensorRT no longer fails with "bits per sample mismatch" on models that take 32-bit input despite 16-bit weights, such as the bundled TSPAN models (#12)
 - The video picker shows MTS, M2TS, TS, M4V, MPG and VOB files, and has an All Files option (#9)
 - A duplicated queue item writes to its own file (`name-2.mp4`), and an automatically named output follows edits to its item's chain. Before, a duplicate overwrote the original's output (#2)
+  - This now also works with a default output folder set, which broke the renaming
 - New app icon, in the same teal as the rest of the app and the website
 - Descriptive output filenames now describe what actually ran
   - Steps are named in the order they run: an AI model by its own name (`2xbndlanimefilmv3`, not a scale guessed from the filename), and a filter by what it does (`deint`, `denoise`, `color`, `crop`…). Before, almost every filter was named by the first word of its title
