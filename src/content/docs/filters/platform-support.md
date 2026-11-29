@@ -7,7 +7,7 @@ Vapourkit's filter picker is platform-aware. A filter is shown only when the dep
 
 ## Windows
 
-Windows receives the complete bundled filter catalog, including filters backed by the native plugin archives and bundled Hybrid scripts.
+Windows receives the complete bundled filter catalog, including filters backed by native VapourSynth R82 plugins, bridged legacy API 3 plugins, bundled Hybrid scripts, and optional 64-bit C++ AviSynth plugins (`core.avs`). See [Plugins & AviSynth](/guides/plugins-and-avisynth) for details.
 
 ## Linux
 

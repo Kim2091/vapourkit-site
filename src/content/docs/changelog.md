@@ -5,6 +5,52 @@ description: Release notes and notable changes in Vapourkit.
 
 > Auto-generated from the Vapourkit desktop repository. Do not hand-edit — update `Changelog.md` in the desktop repository instead.
 
+## Unreleased
+
+### Browse more VapourSynth filters
+- The VS filter picker can browse VSRepo, show API/platform compatibility and source links, and install compatible plugins or scripts with their dependencies.
+- Downloads are hash-checked and tested in a temporary Python process before publication. Existing files are preserved, verified dependencies are reused, and app-managed inference packages and BestSource stay under Vapourkit's installer.
+- The browser uses the picker layout: filter by status, type and category, sort by name, release date, installed or compatible first, and see why a package can't be installed. Packages with loose registry metadata (such as the NNEDI3 weights) are no longer dropped, so their dependents install.
+
+### Guided encoding and container tracks
+- Simple encoding exposes bitrate/quality, keyframes, audio and codec-specific settings; Advanced starts from the current Simple controls.
+- Select which source audio/subtitle tracks to retain, with selections saved in workflows and queue items.
+- NVENC capability checks explain common failures and offer CPU recovery. A failed default-options preflight is advisory, with an explicit Continue anyway option.
+
+### Preview and queue controls
+- Toggle preview without losing the pane, choose encoding-preview height/FPS, and keep the console within the preview area.
+- Apply current settings to all pending jobs; new queue items wait for saved settings to load. Canceling a model/filter picker leaves no empty chain item, and output naming avoids collisions.
+- Session restoration remains the default; fresh startup is an opt-in preference.
+
+### Processing diagnostics
+- Validate the Matroska stream header and parse FFmpeg's structured progress. Report the underlying VapourSynth error when a producer exits before writing video.
+- Track actual processing outcomes, validate imported filter declarations, cache Linux site-packages discovery, and support the packaged application's --version command.
+
+### Build verification
+- Build Windows x64 installer and portable packages in CI, print their SHA256 hashes, and smoke-test the packaged executable's --version command.
+- Run model unit tests against local generated fixtures when present. Live registry/model downloads and benchmarks remain outside default CI.
+- Keep Windows basename handling consistent in the cross-platform unit suite.
+
+### Models supplied with the app
+- Browse the model catalog bundled with this release. Every installation requires consent showing the creator, source, linked licence, download size and file hashes.
+- Verify model downloads, retain previous model versions and workflows, and record installed model versions in installed-components.json.
+- The catalog installs models only. It does not fetch a remote catalog or replace FFmpeg, Python runtimes, filters or pinned dependencies.
+
+### Model preparation
+- TensorRT engines stay dynamic by default: build a model once with a shape range, and that one engine serves every resolution inside it. Processing waits until each TensorRT model is built, and a resolution outside the range names the range and asks for a rebuild. Static single-resolution engines remain an explicit choice in the build dialog.
+- Import complete ONNX packages (external weights included) and resolve symbolic RGB layouts. Catalog models go through the same build step.
+- Validate each newly built engine through real inference before it replaces the working one, keep the old engine on failure, and serialize builds of one engine across processes.
+- Cast to the engine's own input type from its build manifest, and pad to a model's spatial multiple, cropping the result.
+- Identify CUDA's selected visible GPU without requiring an active context. Keep same-named model packages' metadata separate.
+- Compare against a pinned CPU ONNX Runtime in a separate process with a 60-second timeout, bounded input/output data, and limited CPU threads. Reference failures are explicit; generic vs-mlrt RIFE/DPIR builds retain their existing path.
+
+### Choose which GPU runs inference
+Settings → Inference Backend → GPU picks the GPU, and every backend uses it. Until now each backend took its API's first GPU, and those differ: DirectML and NCNN often landed on a laptop's integrated GPU while TensorRT used the NVIDIA one.
+- TensorRT, MIGraphX and PyTorch-based filters see only the chosen GPU, so engine and program builds happen on it too
+- DirectML and NCNN are given the chosen GPU's number in their own API. Custom filters that call `vk_backend()` follow the setting as well
+- If a backend can't run on the chosen GPU (TensorRT on an AMD or Intel GPU, say), Settings says so and that backend keeps its default GPU
+- Automatic, the default, keeps the old behaviour
+
 ## 2.1.0
 
 ### Updating no longer costs you a re-setup

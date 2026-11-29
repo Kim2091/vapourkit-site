@@ -14,7 +14,9 @@ clip = core.std.Crop(clip, left=4, right=4, top=0, bottom=0)
 
 ## Available APIs
 
-Anything `core.*` from VapourSynth and any plugin loaded by Vapourkit is fair game. Loaded plugins include `vszip`, `vs-mlrt`, `vs-jetpack`, and many others — see the existing [Filter Reference](/filters/reference) for examples of plugin usage. The loaded set depends on the platform: Windows includes the complete bundled catalog, while Linux includes only plugins verified by its PyPI-based setup. A custom filter that imports an unavailable module or native plugin will fail when previewed or processed.
+Anything `core.*` from VapourSynth and any plugin loaded by Vapourkit is fair game. Loaded plugins include `vszip`, `vs-mlrt`, `vs-jetpack`, packages installed from the [PyPI filter repository](/guides/plugins-and-avisynth#pypi-filter-repository), bridged legacy API 3 plugins on Windows, and many others — see the existing [Filter Reference](/filters/reference) for examples of plugin usage. The loaded set depends on the platform: Windows includes the complete bundled catalog, while Linux includes only plugins verified by its PyPI-based setup. A custom filter that imports an unavailable module or native plugin will fail when previewed or processed.
+
+On Windows, custom filters can also call imported 64-bit C++ AviSynth plugins using the built-in `vk_avs_load()` and `vk_avs_call()` helpers — see [Plugins & AviSynth](/guides/plugins-and-avisynth#avisynth-plugins-windows-only).
 
 ## Filter metadata
 

@@ -7,7 +7,7 @@ The mental model behind Vapourkit, end to end. Read this after [Process Your Fir
 
 ## VapourSynth
 
-[VapourSynth](https://www.vapoursynth.com/) is a Python-based frame server and video processing framework. Every operation Vapourkit performs - decoding, filtering, AI upscaling, format conversion - is expressed in a VapourSynth graph and driven by a Python script (`.vpy`).
+[VapourSynth](https://www.vapoursynth.com/) **R82** is the Python-based frame server and video processing framework behind Vapourkit. Every operation Vapourkit performs - decoding, filtering, AI upscaling (`vs-mlrt` 17.1.1), format conversion - is expressed in a VapourSynth graph and driven by a Python script (`.vpy`). On Windows, legacy API 3 plugins are automatically wrapped via Vapourkit's built-in API 3 compatibility bridge, and 64-bit C++ AviSynth plugins run via `core.avs`.
 
 Vapourkit composes that script for you. When you press **Start processing**, the app creates a temporary `.vpy` file from its processing template and hands it to the installed VapourSynth runtime. The UI is a frontend over that script.
 

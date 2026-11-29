@@ -46,6 +46,7 @@ export default defineConfig({
           items: [
             { label: 'Add Filters', slug: 'guides/custom-filters' },
             { label: 'Write Custom Filters', slug: 'filters/writing' },
+            { label: 'Plugins & AviSynth', slug: 'guides/plugins-and-avisynth' },
             { label: 'Choose a Model', slug: 'models/included' },
             { label: 'Use Your Own Model', slug: 'models/custom-onnx' },
             { label: 'Model Licensing', slug: 'models/licensing' },

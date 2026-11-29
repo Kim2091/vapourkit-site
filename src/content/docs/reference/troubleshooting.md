@@ -36,7 +36,14 @@ If processing fails with an out-of-memory error:
 
 ## Missing plugins
 
-If filter previews fail with errors about missing VapourSynth functions, reinstall plugins from the **Plugins** menu and restart Vapourkit.
+If filter previews fail with errors about missing VapourSynth functions, reinstall plugins from the **Plugins** menu and restart Vapourkit. You can also install updated VapourSynth wheels from **Plugins → Get More Filters**; see [Plugins & AviSynth](/guides/plugins-and-avisynth).
+
+## AviSynth plugin fails to import (Windows)
+
+VapourSynth's `core.avs` layer supports **64-bit (x64) C++ AviSynth/AviSynth+ plugins** exporting `AvisynthPluginInit2` or `AvisynthPluginInit3`:
+
+- **32-bit DLLs (`x86` / `Win32 error 193`)** and **AviSynth C plugins** (`avisynth_c_plugin_init` / no `AvisynthPluginInit2/3` entry point) cannot be loaded and are rejected during import.
+- If an older 8-bit-only AviSynth filter fails when processing a 10-bit or 16-bit clip, pass `depth=8` to `vk_avs_call(clip, "FilterName", depth=8)`.
 
 ## Video comparison is unavailable
 
