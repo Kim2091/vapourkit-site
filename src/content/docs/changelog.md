@@ -43,6 +43,8 @@ description: Release notes and notable changes in Vapourkit.
 - Cast to the engine's own input type from its build manifest, and pad to a model's spatial multiple, cropping the result.
 - Identify CUDA's selected visible GPU without requiring an active context. Keep same-named model packages' metadata separate.
 - Compare against a pinned CPU ONNX Runtime in a separate process with a 60-second timeout, bounded input/output data, and limited CPU threads. Reference failures are explicit; generic vs-mlrt RIFE/DPIR builds retain their existing path.
+- BF16 TensorRT builds keep optical-flow warp coordinates and the final image path in FP32, reducing line wobble on temporal models. Rebuild existing BF16 engines to get the fix.
+- Engine validation uses a moving-edge test pattern.
 
 ### Choose which GPU runs inference
 Settings → Inference Backend → GPU picks the GPU, and every backend uses it. Until now each backend took its API's first GPU, and those differ: DirectML and NCNN often landed on a laptop's integrated GPU while TensorRT used the NVIDIA one.
@@ -72,6 +74,7 @@ Until now, installing a new Vapourkit over an old one deleted the whole `data` f
   - How it knows: `data\config\installed-components.json` records the version of every filter, plugin and script Vapourkit put into your install, so later updates can tell its files from your changes
 
 ### Installing is more reliable
+- NVIDIA plugin setup no longer fails on Linux hosts with Python 3.14: onnxruntime stays pinned to 1.23.2 on Python 3.12/3.13 and uses 1.24.1, the first release with 3.14 wheels, on 3.14.
 - **Downloads no longer hang.** Every download now gives up on a stalled connection instead of sitting at "Downloading… N%" forever, retries, and only hands a file to 7-Zip once it's completely written. That covers Python, pip, FFmpeg, video-compare, the model packs and the VapourSynth scripts. It also uses Windows' proxy settings. Before this, the "7-zip exited with code 2 / 0 bytes / file in use" fix only covered the scripts download
 - **Errors say what went wrong.** A failed install used to say only "exit code 1". It now names the cause and what to do, with the relevant lines under Details and the log's location. Recognised causes: disk full, antivirus or a locked file, Windows' path-length limit, no connection, proxy or HTTPS interception, a damaged pip, and an interrupted earlier install
 - **Checked before starting:** free space on the data drive and the temp folder (an NVIDIA plugin install needs 12 GB, and warns below 18 GB to leave room for pip's downloads and the TensorRT engines you'll build), whether Vapourkit's folder is writable, and warnings for a portable copy under Program Files or a folder path too long for Windows. After a successful install, pip's download cache is cleared, instead of growing to several GB
