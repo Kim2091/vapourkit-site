@@ -111,12 +111,18 @@ const ctaSecondaryClass = 'inline-flex items-center gap-2 rounded-sm border bord
         <nav class="flex items-center gap-3 text-sm text-vk-text-muted md:gap-6">
           <a href={`${base}introduction/`} class="hover:text-vk-text transition-colors">Docs</a>
           <a href={`${base}reference/troubleshooting/`} class="hidden hover:text-vk-text transition-colors md:inline">FAQ</a>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1.5 sm:gap-2">
             <a href="https://github.com/Kim2091/vapourkit" target="_blank" rel="noopener noreferrer" aria-label="GitHub" class={socialLinkClass}>
               <Icon name="github" size={15} />
             </a>
             <a href="https://discord.gg/uYKMn2hGwB" target="_blank" rel="noopener noreferrer" aria-label="Discord" class={socialLinkClass}>
               <Icon name="discord" size={15} />
+            </a>
+            <a href="https://bsky.app/profile/itssparkles.bsky.social" target="_blank" rel="noopener noreferrer" aria-label="Bluesky" class={socialLinkClass}>
+              <Icon name="bluesky" size={15} />
+            </a>
+            <a href="https://www.youtube.com/@Kim2091" target="_blank" rel="noopener noreferrer" aria-label="YouTube" class={socialLinkClass}>
+              <Icon name="youtube" size={15} />
             </a>
             <a href="https://ko-fi.com/kim20913944" target="_blank" rel="noopener noreferrer" aria-label="Ko-fi" class={socialLinkClass}>
               <Icon name="coffee" size={15} />
@@ -382,15 +388,35 @@ const ctaSecondaryClass = 'inline-flex items-center gap-2 rounded-sm border bord
           <p class="mx-auto mt-4 max-w-md flex-grow text-sm leading-relaxed text-vk-text-muted">
             Share your results, find workflow files shared by others, get help, or request features.
           </p>
-          <a
-            href="https://discord.gg/uYKMn2hGwB"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="mt-7 inline-flex items-center gap-2 rounded-sm border border-vk-accent/30 bg-vk-surface-2 px-6 py-2.5 text-sm font-medium text-vk-text transition-colors hover:border-vk-accent/50 hover:bg-vk-accent/5"
-          >
-            <Icon name="discord" size={16} />
-            <span>Join Discord</span>
-          </a>
+          <div class="mt-7 flex flex-wrap items-center justify-center gap-2.5">
+            <a
+              href="https://discord.gg/uYKMn2hGwB"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-2 rounded-sm border border-vk-accent/30 bg-vk-surface-2 px-5 py-2.5 text-sm font-medium text-vk-text transition-colors hover:border-vk-accent/50 hover:bg-vk-accent/5"
+            >
+              <Icon name="discord" size={16} />
+              <span>Join Discord</span>
+            </a>
+            <a
+              href="https://bsky.app/profile/itssparkles.bsky.social"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-2 rounded-sm border border-vk-border/15 bg-vk-elevated px-5 py-2.5 text-sm text-vk-text-muted transition-colors hover:border-vk-accent/35 hover:text-vk-text"
+            >
+              <Icon name="bluesky" size={15} />
+              <span>Bluesky</span>
+            </a>
+            <a
+              href="https://www.youtube.com/@Kim2091"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-2 rounded-sm border border-vk-border/15 bg-vk-elevated px-5 py-2.5 text-sm text-vk-text-muted transition-colors hover:border-vk-accent/35 hover:text-vk-text"
+            >
+              <Icon name="youtube" size={15} />
+              <span>YouTube</span>
+            </a>
+          </div>
         </div>
         <div class="text-center md:px-8 flex flex-col items-center">
           <SectionHeading title="Support" />

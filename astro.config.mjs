@@ -20,6 +20,8 @@ export default defineConfig({
       social: [
         { icon: 'github', label: 'GitHub', href: 'https://github.com/Kim2091/vapourkit' },
         { icon: 'discord', label: 'Discord', href: 'https://discord.gg/uYKMn2hGwB' },
+        { icon: 'blueSky', label: 'Bluesky', href: 'https://bsky.app/profile/itssparkles.bsky.social' },
+        { icon: 'youtube', label: 'YouTube', href: 'https://www.youtube.com/@Kim2091' },
       ],
       editLink: {
         baseUrl: 'https://github.com/Kim2091/vapourkit-site/edit/main/',
