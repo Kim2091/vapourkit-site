@@ -9,7 +9,7 @@ import DownloadMenu from '../components/DownloadMenu.astro';
 import { base } from '../lib/base';
 
 type Feature = {
-  icon: 'chip' | 'eye' | 'split' | 'grid' | 'code' | 'save';
+  icon: 'chip' | 'eye' | 'split' | 'grid' | 'code' | 'save' | 'layers' | 'scissors' | 'gauge';
   title: string;
   desc: string;
   colSpan?: string;
@@ -18,13 +18,28 @@ type Feature = {
 const features: Feature[] = [
   {
     icon: 'chip',
-    title: 'Three inference backends',
-    desc: 'TensorRT, DirectML, and NCNN Vulkan, with availability based on your operating system and GPU.',
+    title: 'Four inference backends',
+    desc: 'TensorRT, DirectML, NCNN Vulkan, and MIGraphX, with availability based on your operating system and GPU. Pick which GPU runs them.',
+  },
+  {
+    icon: 'layers',
+    title: 'Profiles',
+    desc: 'Save setups such as "Fast" and "Max quality", and switch between them in one click from the title bar.',
+  },
+  {
+    icon: 'scissors',
+    title: 'Cut and edit with Tracks',
+    desc: 'Cut a video into clips and give each clip its own steps. Pick audio and subtitle tracks, or burn subtitles into the picture.',
   },
   {
     icon: 'eye',
     title: 'Real-time preview',
-    desc: 'See output frames as processing advances, then adjust filters and rerun the pipeline.',
+    desc: 'See output frames as processing advances, inspect each step at full resolution, then adjust filters and rerun the pipeline.',
+  },
+  {
+    icon: 'gauge',
+    title: 'Measure',
+    desc: 'Run a short stretch of your workflow and see which step holds it back: the GPU, a model, a filter, the CPU, or the encoder.',
   },
   {
     icon: 'split',
@@ -39,12 +54,12 @@ const features: Feature[] = [
   {
     icon: 'code',
     title: 'Custom filters',
-    desc: 'Write your own filters and use the platform-verified VapourSynth catalog, with more available on Windows.',
+    desc: 'Use the platform-verified VapourSynth catalog with sliders and dropdowns, install more from PyPI, or write your own.',
   },
   {
     icon: 'save',
     title: 'Templates & workflows',
-    desc: 'Save and share .vkfilter and .vkworkflow files. Portable, versionable, reproducible.'
+    desc: 'Save and share .vkfilter, .vkworkflow, and .vkprofile files. Portable, versionable, reproducible.'
   },
 ];
 
@@ -60,8 +75,8 @@ const sysreqs = [
   { label: 'RAM', windows: '8 GB +', linux: '8 GB +' },
   { label: 'Storage', windows: '15 GB free on NVIDIA · 10 GB on AMD/Intel · 25 GB recommended', linux: '15 GB free on NVIDIA · 10 GB on other GPUs · 25 GB recommended' },
   { label: 'GPU', windows: 'NVIDIA, AMD, or Intel', linux: 'Vulkan-capable GPU' },
-  { label: 'Backends', windows: 'TensorRT · DirectML · NCNN Vulkan', linux: 'NCNN Vulkan · TensorRT on NVIDIA' },
-  { label: 'Host software', windows: 'Included by setup', linux: 'Python 3.12/3.13 + venv · FFmpeg/ffprobe · Vulkan' },
+  { label: 'Backends', windows: 'TensorRT · DirectML · NCNN Vulkan · MIGraphX on recent AMD', linux: 'TensorRT on NVIDIA · NCNN Vulkan · MIGraphX on AMD with ROCm' },
+  { label: 'Host software', windows: 'Included by setup', linux: 'Vulkan driver (setup brings its own Python and FFmpeg)' },
   { label: 'VRAM', windows: '6 GB + recommended', linux: '6 GB + recommended' },
 ];
 
@@ -183,7 +198,7 @@ const ctaSecondaryClass = 'inline-flex items-center gap-2 rounded-sm border bord
           <div class="rounded-sm border border-vk-border/12 bg-vk-surface-2 p-1.5 shadow-2xl shadow-black/40">
             <img
               src={`${base}pictures/vapourkit-cover.png`}
-              alt="Vapourkit v2.0.0 interface showing video preview, filters, source controls, and output settings"
+              alt="Vapourkit interface showing video preview, filters, source controls, and output settings"
               width="2560"
               height="1540"
               class="block h-auto w-full rounded-sm"

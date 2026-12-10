@@ -50,7 +50,7 @@ src/
       reference/
       development/
   components/
-    Icon.astro               # 16 inline SVG icons (lucide-style, aria-hidden)
+    Icon.astro               # 22 inline SVG icons (lucide-style, aria-hidden)
     FloatingToggle.astro     # Fixed bottom-right theme toggle + scroll-to-top
     StarlightFooter.astro    # Wraps Starlight footer + FloatingToggle
     Lightbox.astro           # Fullscreen image modal with focus trap
