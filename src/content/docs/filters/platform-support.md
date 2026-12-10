@@ -17,6 +17,7 @@ Linux receives a curated catalog whose Python packages, VapourSynth plugins, and
 - Filters supported by the Linux `vsjetpack` package set.
 - Supported PyPI-backed filters such as `vs_colorfix`, `vs_grain`, `vs_temporalfix`, `vs_tiletools`, and `vs_undistort`.
 - Deep Deinterlace with the fallback appropriate to the selected backend.
+- Legacy API 3 plugins that the built-in compatibility bridge can wrap, as on Windows.
 
 Filters that depend on Windows-native binaries, CUDA-only plugins, Hybrid scripts, or other unverified native dependencies are hidden on Linux. This is intentional: a hidden filter is safer than a catalog entry that appears usable and fails during rendering.
 
