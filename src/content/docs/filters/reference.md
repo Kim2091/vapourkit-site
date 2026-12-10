@@ -81,7 +81,7 @@ Single field anti-aliasing using SangNom edge-directed interpolation
 from vsaa import SangNom
 
 # Anti-aliasing strength (0-128 for 8-bit)
-aa_strength = 48
+aa_strength = {{aa_strength}}
 
 # Apply anti-aliasing in both directions using SangNom
 clip = SangNom(aa=aa_strength).antialias(clip)
@@ -124,9 +124,9 @@ Edge-preserving and noise-reducing smoothing using bilateral filter
 from vsrgtools import bilateral
 
 # Spatial sigma (controls spatial smoothing extent)
-sigmaS = 3.0
+sigmaS = {{sigmaS}}
 # Range sigma (controls sensitivity to intensity differences)
-sigmaR = 0.02
+sigmaR = {{sigmaR}}
 
 clip = bilateral(clip, sigmaS=sigmaS, sigmaR=sigmaR)
 ```
@@ -145,8 +145,8 @@ Applies a box blur to the clip
 
 from vsrgtools import box_blur
 
-radius = 15
-passes = 3
+radius = {{radius}}
+passes = {{passes}}
 
 clip = box_blur(clip, radius=radius, passes=passes)
 ```
@@ -164,7 +164,7 @@ Blurs the clip with a Gaussian Blur.
 # Full Docs: https://jaded-encoding-thaumaturgy.github.io/vs-jetpack/api/vsrgtools/blur/?h=gauss_bl#vsrgtools.blur.gauss_blur
 
 import vsrgtools
-clip = vsrgtools.gauss_blur(clip, sigma=5.0)
+clip = vsrgtools.gauss_blur(clip, sigma={{sigma}})
 ```
 
 </details>
@@ -183,8 +183,8 @@ from vsrgtools import guided_filter
 from vstools import depth
 
 # Apply edge-preserving guided filter
-radius = 4
-thr = 0.01  # Threshold (epsilon)
+radius = {{radius}}
+thr = {{thr}}  # Regularisation (epsilon); guided_filter divides it by 256, and its default is 1/3
 
 # guided_filter refuses an integer clip outright, and every source the app
 # hands a filter is integer, so convert around it and hand back the depth
@@ -209,7 +209,7 @@ Applies median blur for noise reduction and artifact removal
 from vsrgtools import median_blur
 
 # Apply median blur for noise reduction
-radius = 1
+radius = {{radius}}
 clip = median_blur(clip, radius=radius)
 ```
 
@@ -232,7 +232,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from chromaBleeding import FixChromaBleedingMod
 
-clip = FixChromaBleedingMod(clip, cx=4, cy=4, thr=4.0, strength=0.8, blur=False)
+clip = FixChromaBleedingMod(clip, cx={{cx}}, cy={{cy}}, thr={{thr}}, strength={{strength}}, blur={{blur}})
 ```
 
 </details>
@@ -253,9 +253,9 @@ Removes blocking artifacts caused by video compression
 
 from vsdenoise import deblock_qed
 
-quant = 25  # Quantizer strength (higher = stronger deblocking)
-alpha = 1  # Alpha parameter for deblocking
-beta = 2  # Beta parameter for deblocking
+quant = {{quant}}  # Quantizer strength (higher = stronger deblocking)
+alpha = {{alpha}}  # Alpha parameter for deblocking
+beta = {{beta}}  # Beta parameter for deblocking
 
 clip = deblock_qed(clip, quant=(quant, quant), alpha=(alpha, alpha), beta=(beta, beta))
 ```
@@ -295,7 +295,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from killerspots import KillerSpots
 
-clip = KillerSpots(clip, limit=10, advanced=False)
+clip = KillerSpots(clip, limit={{limit}}, advanced={{advanced}})
 ```
 
 </details>
@@ -320,7 +320,7 @@ from vstools import depth
 # picture, not just the dot crawl being removed, so it is worth taking the
 # most the filter will accept.
 src_depth = clip.format.bits_per_sample
-clip = LUTDeCrawl(depth(clip, 10), ythresh=10, cthresh=10, maxdiff=50, scnchg=25, usemaxdiff=True)
+clip = LUTDeCrawl(depth(clip, 10), ythresh={{ythresh}}, cthresh={{cthresh}}, maxdiff={{maxdiff}}, scnchg={{scnchg}}, usemaxdiff={{usemaxdiff}})
 clip = depth(clip, src_depth)
 ```
 
@@ -340,7 +340,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from derainbow import LUTDeRainbow
 
-clip = LUTDeRainbow(clip, cthresh=10, ythresh=10, y=True, linkUV=True)
+clip = LUTDeRainbow(clip, cthresh={{cthresh}}, ythresh={{ythresh}}, y={{y}}, linkUV={{link_uv}})
 ```
 
 </details>
@@ -359,7 +359,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from residual import Vinverse
 
-clip = Vinverse(clip, sstr=2.7, amnt=255, chroma=True, scl=0.25)
+clip = Vinverse(clip, sstr={{sstr}}, amnt={{amnt}}, chroma={{chroma}}, scl={{scl}})
 ```
 
 </details>
@@ -568,7 +568,7 @@ Correct for color shift by matching the average color of the clip to that of the
 ```python
 # Full Docs: https://github.com/pifroggi/vs_colorfix?tab=readme-ov-file#average-color-fix
 
-radius = 10  # Higher is a more global color fix, lower is more local.
+radius = {{radius}}  # Higher is a more global color fix, lower is more local.
 
 
 import vs_colorfix
@@ -580,7 +580,7 @@ clip = vs_colorfix.average(clip, orig_clip_converted, radius=radius)
 
 ### CLAHE 
 
-Contrast Limited Adaptive Histogram Equalization. Similar to Retinex
+Contrast Limited Adaptive Histogram Equalization on luma; colour is kept. Similar to Retinex.
 
 <details>
 <summary>Show code</summary>
@@ -588,8 +588,40 @@ Contrast Limited Adaptive Histogram Equalization. Similar to Retinex
 ```python
 # Full Docs: https://github.com/dnjulek/vapoursynth-zip/wiki/CLAHE
 
-gray = core.std.ShufflePlanes(clip, planes=0, colorfamily=vs.GRAY)
-clip = core.vszip.CLAHE(gray, limit=3000, tiles=10)
+# The contrast limit is applied to a histogram with one bin per sample value.
+# At 16 bits a tile spreads over 65536 bins, the per-bin limit bottoms out at
+# one count, and every limit from 0 to about 40 gives the same picture while
+# anything above it means "no limit". Luma is therefore equalised at no more
+# than 10 bits, where the limit acts as it does at 8 bits, and brought back to
+# the clip's depth afterwards.
+contrast_limit = {{contrast_limit}}
+
+# Only luma is equalised; the clip's own chroma goes back on, so colour video
+# stays colour and keeps its format. RGB is equalised on the luma of a BT.709
+# float YUV copy and converted back, which keeps hue and saturation.
+_src = clip
+_fmt = _src.format
+_rgb = _fmt.color_family == vs.RGB
+_yuv = core.resize.Point(_src, format=vs.YUV444PS, matrix_s="709") if _rgb else _src
+_luma = core.std.ShufflePlanes(_yuv, planes=0, colorfamily=vs.GRAY)
+_lfmt = _luma.format
+if _lfmt.sample_type == vs.FLOAT:
+    # CLAHE takes integer samples: float luma (0-1) goes to 10-bit full range and back.
+    _work = core.resize.Point(_luma, format=vs.GRAY10, range_s="full")
+    _work = core.vszip.CLAHE(_work, limit=round(contrast_limit), tiles={{tiles}})
+    _luma = core.resize.Point(_work, format=_lfmt.id, range_in_s="full")
+else:
+    _work = _luma if _lfmt.bits_per_sample <= 10 else core.resize.Point(_luma, format=vs.GRAY10)
+    _work = core.vszip.CLAHE(_work, limit=round(contrast_limit), tiles={{tiles}})
+    _luma = _work if _work.format.id == _lfmt.id else core.resize.Point(_work, format=_lfmt.id)
+
+if _fmt.color_family == vs.GRAY:
+    clip = _luma
+else:
+    clip = core.std.ShufflePlanes([_luma, _yuv], planes=[0, 1, 2], colorfamily=vs.YUV)
+    if _rgb:
+        clip = core.resize.Point(clip, format=_fmt.id, matrix_in_s="709")
+clip = core.std.CopyFrameProps(clip, _src)
 ```
 
 </details>
@@ -602,19 +634,67 @@ Clamps pixel values to stay within specified min/max range
 <summary>Show code</summary>
 
 ```python
-# Clamp values to specified range
+# Clamp values to specified range. The limits are on a 0-255 scale whatever
+# the clip's format; 0 and 255 mean no limit on that side.
 
-min_value = 0
-max_value = 65535
+lowest  = {{lowest}}
+highest = {{highest}}
 
-clip = core.std.Expr(clip, expr=f"x {min_value} max {max_value} min")
+# 0-255 values are brought to the clip's own scale the way VapourSynth's
+# resize converts 8-bit samples: limited range is a shift (16 -> 4096 and
+# 235 -> 60160 at 16-bit), full range scales by peak/255 (16 -> 4112), with
+# chroma around neutral, and float is 0-1. The range is each frame's _Range
+# property, or limited for YUV/GRAY and full for RGB when it is not tagged,
+# as resize assumes.
+import math as _math
+
+def _vk_from_8bit(value, fmt, full, chroma=False):
+    if fmt.sample_type == vs.FLOAT:
+        return (value - 128) / 255 if chroma else value / 255
+    bits = fmt.bits_per_sample
+    if not full:
+        return value * (1 << (bits - 8))
+    peak = (1 << bits) - 1
+    if chroma:
+        return _math.floor((value - 128) * peak / 255 + (1 << (bits - 1)) + 0.5)
+    return _math.floor(value * peak / 255 + 0.5)
+
+def _vk_by_range(src, build):
+    # build(full) makes the clip for one range; each frame gets the one for its range.
+    if src.format.sample_type == vs.FLOAT:
+        return build(True)
+    limited, full = build(False), build(True)
+    untagged_full = src.format.color_family == vs.RGB
+    def _pick(n, f):
+        tagged = f.props.get("_Range", f.props.get("_ColorRange"))
+        is_full = untagged_full if tagged is None else int(tagged) == int(vs.RANGE_FULL)
+        return full if is_full else limited
+    return core.std.FrameEval(limited, _pick, prop_src=src, clip_src=[limited, full])
+
+_fmt = clip.format
+_src = clip
+
+def _clamp(full):
+    exprs = []
+    for plane in range(_fmt.num_planes):
+        chroma = _fmt.color_family == vs.YUV and plane > 0
+        expr = "x"
+        if lowest > 0:
+            expr += f" {_vk_from_8bit(lowest, _fmt, full, chroma)} max"
+        if highest < 255:
+            expr += f" {_vk_from_8bit(highest, _fmt, full, chroma)} min"
+        exprs.append(expr)
+    return core.std.Expr(_src, expr=exprs)
+
+if lowest > 0 or highest < 255:
+    clip = _vk_by_range(_src, _clamp)
 ```
 
 </details>
 
 ### Color Grade _(bundled template)_
 
-Lift, gamma, gain and offset trackballs with temperature, tint, contrast, saturation and hue. Open the grading dock from the filter, or edit the numbers here.
+Colour match plus lift, gamma, gain and offset trackballs with temperature, tint, contrast, saturation and hue. Press Grade under the preview, or open it from the step.
 
 <details>
 <summary>Show code</summary>
@@ -631,6 +711,34 @@ Lift, gamma, gain and offset trackballs with temperature, tint, contrast, satura
 #   per channel:  offset -> one lift/gain ramp (incl. white balance) -> gamma
 #                 -> contrast about the pivot -> brightness
 #   across:       hue rotation -> saturation
+
+# Colour match first, then the grade on top of it. Matching pulls the colour
+# back to a reference picture (the source, or the output of an earlier step)
+# with vs_colorfix's wavelet fix, which undoes the shift a model or filter put
+# in while keeping the detail it added. The grade then starts from that.
+match_colours = {{match_colours}}
+match_detail  = {{match_detail}}   # Wavelets: higher matches more globally, lower more locally.
+
+if match_colours:
+    try:
+        import vs_colorfix
+    except ImportError:
+        raise vs.Error(
+            "Color Grade: matching colours needs vs_colorfix, which comes with the plugin "
+            "dependencies. Install them from Plugins, or turn off Match colours on this step."
+        )
+    _match_reference = {{stage:match_source_id}}
+    _match_float = clip.format.replace(sample_type=vs.FLOAT, bits_per_sample=16).id
+    _matched = vs_colorfix.wavelet(
+        core.resize.Point(clip, format=_match_float),
+        core.resize.Bilinear(_match_reference, format=_match_float),
+        wavelets=int(match_detail), backend=VK_BACKEND, num_streams=2, gpu_id=0,
+    )
+    clip = core.resize.Point(_matched, format=clip.format.id)
+
+# The preview grades live on top of this picture. Vapourkit swaps the line
+# below for an extra preview output; anywhere else it is only a comment.
+# @vk-grade-input
 
 lift   = ({{lift_r}},   {{lift_g}},   {{lift_b}},   {{lift_m}})
 gamma  = ({{gamma_r}},  {{gamma_g}},  {{gamma_b}},  {{gamma_m}})
@@ -816,7 +924,74 @@ Leveling Filter including Gamma
 ```python
 # Full Docs: https://www.vapoursynth.com/doc/functions/video/levels.html
 
-clip = core.std.Levels(clip, min_in=0, max_in=65535, min_out=0, max_out=65535, gamma=1.0)
+# Black and white points are on a 0-255 scale whatever the clip's format.
+input_black  = {{input_black}}
+input_white  = {{input_white}}
+output_black = {{output_black}}
+output_white = {{output_white}}
+gamma        = {{gamma}}
+chroma       = {{chroma}}  # YUV only: "keep" leaves U/V alone, "scale" scales them around neutral like AviSynth's Levels.
+
+# 0-255 values are brought to the clip's own scale the way VapourSynth's
+# resize converts 8-bit samples: limited range is a shift (16 -> 4096 and
+# 235 -> 60160 at 16-bit), full range scales by peak/255 (16 -> 4112), with
+# chroma around neutral. Float samples are 0-1 whatever the range, but a float
+# clip made from limited video still carries _Range=limited, and its 0-1 is
+# 16-235: there 16 -> 0.0 and 235 -> 1.0, so the same values do what they do
+# on the 8-bit original. Full-range float is value/255. The range is each
+# frame's _Range property, or limited for YUV/GRAY and full for RGB when it is
+# not tagged, as resize assumes.
+import math as _math
+
+def _vk_from_8bit(value, fmt, full, chroma=False):
+    if fmt.sample_type == vs.FLOAT:
+        if full:
+            return (value - 128) / 255 if chroma else value / 255
+        return (value - 128) / 224 if chroma else (value - 16) / 219
+    bits = fmt.bits_per_sample
+    if not full:
+        return value * (1 << (bits - 8))
+    peak = (1 << bits) - 1
+    if chroma:
+        return _math.floor((value - 128) * peak / 255 + (1 << (bits - 1)) + 0.5)
+    return _math.floor(value * peak / 255 + 0.5)
+
+def _vk_by_range(src, build):
+    # build(full) makes the clip for one range; each frame gets the one for its range.
+    limited, full = build(False), build(True)
+    untagged_full = src.format.color_family == vs.RGB
+    def _pick(n, f):
+        tagged = f.props.get("_Range", f.props.get("_ColorRange"))
+        is_full = untagged_full if tagged is None else int(tagged) == int(vs.RANGE_FULL)
+        return full if is_full else limited
+    return core.std.FrameEval(limited, _pick, prop_src=src, clip_src=[limited, full])
+
+_fmt = clip.format
+_yuv = _fmt.color_family == vs.YUV
+
+# std.Levels maps every plane it is given with the same offset, so on YUV it
+# would move the neutral chroma point and tint the picture. Luma only on YUV;
+# every plane on RGB and GRAY. At the defaults nothing is touched, so a
+# limited-range clip keeps anything above 255 (65280 at 16-bit).
+if (input_black, input_white, output_black, output_white, gamma) != (0, 255, 0, 255, 1):
+    _src = clip
+    _planes = [0] if _yuv else list(range(_fmt.num_planes))
+    def _levels(full):
+        return core.std.Levels(_src, min_in=_vk_from_8bit(input_black, _fmt, full),
+                               max_in=_vk_from_8bit(input_white, _fmt, full),
+                               min_out=_vk_from_8bit(output_black, _fmt, full),
+                               max_out=_vk_from_8bit(output_white, _fmt, full),
+                               gamma=gamma, planes=_planes)
+    clip = _vk_by_range(_src, _levels)
+
+    if _yuv and chroma == "scale" and input_white != input_black:
+        _gain = (output_white - output_black) / (input_white - input_black)
+        if _fmt.sample_type == vs.FLOAT:
+            _chroma_expr = f"x {_gain} *"
+        else:
+            _neutral = 1 << (_fmt.bits_per_sample - 1)
+            _chroma_expr = f"x {_neutral} - {_gain} * {_neutral} +"
+        clip = core.std.Expr(clip, expr=["", _chroma_expr])
 ```
 
 </details>
@@ -1032,8 +1207,45 @@ Powerful filter in dynamic range compression, local contrast enhancement, color 
 ```python
 # Full Docs: https://github.com/HomeOfVapourSynthEvolution/VapourSynth-Retinex
 
-gray = core.std.ShufflePlanes(clip, planes=0, colorfamily=vs.GRAY)
-clip = core.retinex.MSRCP(gray, sigma=[25,80,250])
+sigma = [{{sigma_low}}, {{sigma_mid}}, {{sigma_high}}]
+
+# MSRCP takes 8-16 bit integer clips and no subsampled chroma. YUV and GRAY:
+# Retinex runs on luma, and the clip's own chroma goes back on, so colour
+# video stays colour and keeps its format. RGB goes in whole: MSRCP works on
+# its intensity and keeps each pixel's chromaticity. Float goes through
+# 16-bit full range and back.
+_src = clip
+_fmt = _src.format
+_float = _fmt.sample_type == vs.FLOAT
+
+def _vk_by_range(src, build):
+    # build(full) makes the clip for one range; each frame gets the one for its
+    # range: _Range, or limited for untagged YUV/GRAY as resize assumes.
+    limited, full = build(False), build(True)
+    def _pick(n, f):
+        tagged = f.props["_Range"] if "_Range" in f.props else f.props.get("_ColorRange")
+        is_full = False if tagged is None else int(tagged) == int(vs.RANGE_FULL)
+        return full if is_full else limited
+    return core.std.FrameEval(limited, _pick, prop_src=src, clip_src=[limited, full])
+
+if _fmt.color_family == vs.RGB:
+    _work = core.resize.Point(_src, format=vs.RGB48) if _float else _src
+    _work = core.retinex.MSRCP(_work, sigma=sigma)
+    clip = core.resize.Point(_work, format=_fmt.id) if _float else _work
+else:
+    _luma = core.std.ShufflePlanes(_src, planes=0, colorfamily=vs.GRAY)
+    if _float:
+        _work = core.resize.Point(_luma, format=vs.GRAY16, range_s="full")
+        _work = core.retinex.MSRCP(_work, sigma=sigma, fulls=True)
+        _luma = core.resize.Point(_work, format=_luma.format.id, range_in_s="full")
+    else:
+        _gray = _luma
+        _luma = _vk_by_range(_gray, lambda full: core.retinex.MSRCP(_gray, sigma=sigma, fulls=full))
+    if _fmt.color_family == vs.GRAY:
+        clip = _luma
+    else:
+        clip = core.std.ShufflePlanes([_luma, _src], planes=[0, 1, 2], colorfamily=vs.YUV)
+clip = core.std.CopyFrameProps(clip, _src)
 ```
 
 </details>
@@ -1050,8 +1262,8 @@ If the chroma is misaligned with the luma, this helps correct it.
 # Positive values go up/left, negative down/right.
 # Subpixel shifts are allowed.
 
-horizontal_shift = 0
-vertical_shift   = 0
+horizontal_shift = {{horizontal_shift}}
+vertical_shift   = {{vertical_shift}}
 
 shifted_chroma = core.resize.Bilinear(clip, format=vs.YUV444P16, src_top=vertical_shift, src_left=horizontal_shift)
 clip = core.resize.Bilinear(clip, format=vs.YUV444P16)
@@ -1074,7 +1286,37 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from color import Tweak
 
-clip = Tweak(clip, hue=None, sat=None, bright=None, cont=None, coring=True)
+# Tweak adds the brightness in the clip's own sample scale. It is set on a
+# 0-255 scale and converted the way VapourSynth's resize converts 8-bit
+# samples: x256 at 16-bit on limited range, x257 on full range (and on RGB
+# with no range tagged), /255 on float. The range is each frame's _Range
+# property, or limited for an untagged YUV/GRAY clip, as resize assumes.
+brightness = {{brightness}}
+_fmt = clip.format
+_src = clip
+
+def _brightness(full):
+    if _fmt.sample_type == vs.FLOAT:
+        return brightness / 255
+    bits = _fmt.bits_per_sample
+    return brightness * ((1 << bits) - 1) / 255 if full else brightness * (1 << (bits - 8))
+
+def _vk_by_range(src, build):
+    # build(full) makes the clip for one range; each frame gets the one for its range.
+    if src.format.sample_type == vs.FLOAT:
+        return build(True)
+    limited, full = build(False), build(True)
+    untagged_full = src.format.color_family == vs.RGB
+    def _pick(n, f):
+        tagged = f.props.get("_Range", f.props.get("_ColorRange"))
+        is_full = untagged_full if tagged is None else int(tagged) == int(vs.RANGE_FULL)
+        return full if is_full else limited
+    return core.std.FrameEval(limited, _pick, prop_src=src, clip_src=[limited, full])
+
+def _tweak(full):
+    return Tweak(_src, hue=(None if {{hue}} == 0 else {{hue}}), sat=(None if {{sat}} == 1 else {{sat}}), bright=(None if brightness == 0 else _brightness(full)), cont=(None if {{cont}} == 1 else {{cont}}), coring={{coring}})
+
+clip = _vk_by_range(_src, _tweak) if brightness != 0 else _tweak(True)
 ```
 
 </details>
@@ -1089,10 +1331,10 @@ Correct for color shift by matching the average color of the clip to that of the
 ```python
 # Full Docs: https://github.com/pifroggi/vs_colorfix?tab=readme-ov-file#wavelet-color-fix
 
-wavelets     = 4       # Higher is a more global color fix, lower is more local.
+wavelets     = {{wavelets}}       # Higher is a more global color fix, lower is more local.
 backend      = "auto"  # "cpu", "tensorrt", "directml", "ncnn", or "auto" to use Vapourkit's global setting.
-num_streams  = 2       # Number of parallel GPU streams.
-gpu_id       = 0       # The GPU to use.
+num_streams  = {{num_streams}}       # Number of parallel GPU streams.
+gpu_id       = {{gpu_id}}       # The GPU to use.
 
 
 import vs_colorfix
@@ -1269,7 +1511,7 @@ Removes banding from the clip with the placebo debander.
 # thr is the strength for [luma, chroma, chroma]. Increase if the effect is not strong enough. Check the docs for a full explanation.
 
 import vsdeband
-clip = vsdeband.placebo_deband(clip, radius=8, thr=[3, 3, 3], grain=0.0, iterations=4)
+clip = vsdeband.placebo_deband(clip, radius={{radius}}, thr=[{{thr_y}}, {{thr_uv}}, {{thr_uv}}], grain={{grain}}, iterations={{iterations}})
 ```
 
 </details>
@@ -1291,9 +1533,9 @@ from deband import GradFun3
 # thr_det is derived from thr, so thr has to be a name before the call rather
 # than only a keyword inside it — as a bare name in the argument list it was a
 # NameError every time, whatever the source.
-thr = 0.35
+thr = {{thr}}
 
-clip = GradFun3(clip, thr=thr, radius=16, elast=3.0, mask=2, mode=2, ampo=1, ampn=0, pat=32, dyn=False, staticnoise=False, smode=2, thr_det=2 + round(max(thr - 0.35, 0) / 0.3), debug=False, planes=[0], bits=None)
+clip = GradFun3(clip, thr=thr, radius={{radius}}, elast={{elast}}, mask={{mask}}, mode={{mode}}, ampo=1, ampn=0, pat=32, dyn={{dyn}}, staticnoise={{staticnoise}}, smode={{smode}}, thr_det=2 + round(max(thr - 0.35, 0) / 0.3), debug=False, planes=[0], bits=None)
 ```
 
 </details>
@@ -1315,7 +1557,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from deblock import Deblock_QED
 
-clip = Deblock_QED(clip, quant1=24, quant2=26, aOff1=1, bOff1=2, aOff2=1, bOff2=2, uv=3)
+clip = Deblock_QED(clip, quant1={{quant1}}, quant2={{quant2}}, aOff1={{a_off1}}, bOff1={{b_off1}}, aOff2={{a_off2}}, bOff2={{b_off2}}, uv={{uv}})
 ```
 
 </details>
@@ -1332,10 +1574,10 @@ from vsmlrt import DPIR, DPIRModel
 # Full Docs: https://github.com/AmusementClub/vs-mlrt/wiki/DPIR
 # Models: DPIRModel.drunet_color, DPIRModel.drunet_deblocking_color
 
-model       = DPIRModel.drunet_color
-strength    = 5
-fp16        = True
-num_streams = 1
+model       = getattr(DPIRModel, {{model}})
+strength    = {{strength}}
+fp16        = {{fp16}}
+num_streams = {{num_streams}}
 backend     = "auto"  # "tensorrt", "directml", "ncnn", or "auto" to use Vapourkit's global setting.
 
 backend = vk_backend(backend, fp16=fp16, num_streams=num_streams)
@@ -1362,11 +1604,11 @@ Reduces halo artifacts by aggressively processing edges and surroundings
 from vsdehalo import dehalo_alpha
 
 # Reduce halo artifacts from edge processing
-lowsens = 50.0  # Lower sensitivity threshold (0-100)
-highsens = 50.0  # Upper sensitivity threshold (0-100)
-ss = 1.5  # Supersampling factor to reduce aliasing
-darkstr = 0.0  # Strength for suppressing dark halos (0.0-1.0)
-brightstr = 1.0  # Strength for suppressing bright halos (0.0-1.0)
+lowsens = {{lowsens}}  # Lower sensitivity threshold (0-100)
+highsens = {{highsens}}  # Upper sensitivity threshold (0-100)
+ss = {{ss}}  # Supersampling factor to reduce aliasing
+darkstr = {{darkstr}}  # Strength for suppressing dark halos (0.0-1.0)
+brightstr = {{brightstr}}  # Strength for suppressing bright halos (0.0-1.0)
 
 clip = dehalo_alpha(clip, lowsens=lowsens, highsens=highsens, ss=ss, darkstr=darkstr, brightstr=brightstr)
 ```
@@ -1407,7 +1649,7 @@ if 'vsutil' not in sys.modules:
 
 from dehalo import DeHalo_alpha
 
-clip = DeHalo_alpha(clip, rx=2.0, ry=2.0, darkstr=1.0, brightstr=1.0, lowsens=50.0, highsens=50.0, ss=1.5)
+clip = DeHalo_alpha(clip, rx={{rx}}, ry={{ry}}, darkstr={{darkstr}}, brightstr={{brightstr}}, lowsens={{lowsens}}, highsens={{highsens}}, ss={{ss}})
 ```
 
 </details>
@@ -1426,7 +1668,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from dering import HQDeringmod
 
-clip = HQDeringmod(clip, mrad=1, msmooth=1, incedge=False, mthr=60, thr=12.0, elast=2.0, show=False)
+clip = HQDeringmod(clip, mrad={{mrad}}, msmooth={{msmooth}}, incedge={{incedge}}, mthr={{mthr}}, thr={{thr}}, elast={{elast}}, show={{show}})
 ```
 
 </details>
@@ -1448,7 +1690,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from cqtgmc import CQTGMC
 
-clip = CQTGMC(clip, Sharpness=0.25, thSAD1=192, thSAD2=320, tff=True, openCL=False)
+clip = CQTGMC(clip, Sharpness={{sharpness}}, thSAD1={{th_sad1}}, thSAD2={{th_sad2}}, tff={{tff}}, openCL={{opencl}})
 ```
 
 </details>
@@ -1462,8 +1704,8 @@ Three AI deinterlacers. Uses CUDA with TensorRT or CPU with NCNN/DirectML; input
 
 ```python
 # Full Docs: https://github.com/pifroggi/vs_deepdeinterlace?tab=readme-ov-file#usage
-tff = True             # True is top field first, false is bottom field first.
-deinterlacer = [1, 1]  # The first value is the deinterlacer for luma and the second for chroma. Available deinterlacers are 1 (DDD), 2 (DeF)).
+tff = {{tff}}             # True is top field first, false is bottom field first.
+deinterlacer = [{{luma_deinterlacer}}, {{chroma_deinterlacer}}]  # The first value is the deinterlacer for luma and the second for chroma. Available deinterlacers are 1 (DDD), 2 (DeF)).
 
 
 import vs_deepdeinterlace
@@ -1487,8 +1729,8 @@ Motion-adaptive deinterlacing using BWDIF with w3fdif and cubic interpolation al
 from vstools import vs, core
 from vsaa import BWDIF
 
-tff = True  # Field order (True=top field first, False=bottom field first)
-double_rate = False  # Output frame rate (False=same rate, True=double rate)
+tff = {{tff}}  # Field order (True=top field first, False=bottom field first)
+double_rate = {{double_rate}}  # Output frame rate (False=same rate, True=double rate)
 
 deinterlacer = BWDIF(tff=tff, double_rate=double_rate)
 clip = deinterlacer.deinterlace(clip)
@@ -1511,8 +1753,8 @@ High-quality edge-directed deinterlacing using EEDI3 algorithm
 
 from vstools import vs, core
 
-field = 1  # Field to keep (0=bottom, 1=top)
-dh = True  # Double height
+field = {{field}}  # Field to keep (0=bottom, 1=top)
+dh = {{dh}}  # Double height
 
 clip = core.eedi3vk2.EEDI3(clip, field=field, dh=dh)
 ```
@@ -1530,8 +1772,8 @@ Inverse telecine for film on DVD: rebuilds the original 23.976 frames losslessly
 # Inverse telecine back to film, with Deep Deinterlace only where it fails.
 # Full Docs: https://github.com/vapoursynth/vivtc
 
-tff          = True    # Field order: True is top field first.
-deinterlacer = [1, 1]  # Deep Deinterlace for frames IVTC cannot rebuild: 1 (DDD) or 2 (DeF), luma and chroma.
+tff          = {{tff}}    # Field order: True is top field first.
+deinterlacer = [{{luma_deinterlacer}}, {{chroma_deinterlacer}}]  # Deep Deinterlace for frames IVTC cannot rebuild: 1 (DDD) or 2 (DeF), luma and chroma.
 
 
 import vs_deepdeinterlace
@@ -1571,11 +1813,11 @@ Neural network-based deinterlacing/upscaling using NNEDI3
 from vstools import vs, core
 from vsaa import NNEDI3
 
-tff = True  # Field order (True=top field first, False=bottom field first)
-double_rate = True  # Double frame rate output
-nsize = 4  # Network size (0-6, larger=slower but better quality)
-nns = 4  # Number of neurons (1-4, more neurons=better quality but slower)
-qual = 2  # Quality (1=fast, 2=slow)
+tff = {{tff}}  # Field order (True=top field first, False=bottom field first)
+double_rate = {{double_rate}}  # Double frame rate output
+nsize = {{nsize}}  # Network size (0-6, larger=slower but better quality)
+nns = {{nns}}  # Number of neurons (0-4, more neurons=better quality but slower)
+qual = {{qual}}  # Quality (1=fast, 2=slow)
 
 deinterlacer = NNEDI3(nsize=nsize, nns=nns, qual=qual, tff=tff, double_rate=double_rate)
 clip = deinterlacer.deinterlace(clip)
@@ -1626,7 +1868,7 @@ clip = (
     )
     .denoise(
         tr=2,
-        func=partial(DFTTest().denoise, sigma=8),
+        func=partial(DFTTest().denoise, sigma={{denoise_sigma}}),
         mode=QTempGaussMC.NoiseProcessMode.IDENTIFY,
         deint=QTempGaussMC.NoiseDeintMode.GENERATE,
         mc_denoise=True,
@@ -1636,9 +1878,9 @@ clip = (
     )
     .basic(
         tr=2,
-        thsad=640,
+        thsad={{basic_thsad}},
         bobber=NNEDI3(nsize=1),
-        noise_restore=0.0,
+        noise_restore={{noise_restore}},
         degrain_args=None,
         mask_args=None,
         mask_shimmer_args={"erosion_distance": 0},
@@ -1656,7 +1898,7 @@ clip = (
     )
     .sharpen(
         mode=None,
-        strength=1.0,
+        strength={{sharpen_strength}},
         clamp=1,
         thin=0.0,
     )
@@ -1672,18 +1914,18 @@ clip = (
     )
     .final(
         tr=3,
-        thsad=256,
+        thsad={{final_thsad}},
         noise_restore=0.0,
         degrain_args=None,
         mask_shimmer_args={"erosion_distance": 0},  # ← was None
     )
     .motion_blur(
         shutter_angle=(180, 180),
-        fps_divisor=1,
+        fps_divisor={{fps_divisor}},
         blur_args=None,
         mask_args={"ml": 4},
     )
-    .deinterlace(clip, tff=True)
+    .deinterlace(clip, tff={{tff}})
 )
 
 original_clip = clip
@@ -1746,7 +1988,7 @@ if not hasattr(_qtgmc.core, 'eedi3vk') and hasattr(core, 'eedi3vk2'):
 
     _qtgmc.core = _CoreWithEedi3vk()
 
-clip = QTGMC(clip, Preset='Slower', FPSDivisor=1, TFF=None)
+clip = QTGMC(clip, Preset={{preset}}, FPSDivisor={{fps_divisor}}, TFF={"auto": None, "tff": True, "bff": False}[{{tff}}])
 ```
 
 </details>
@@ -1762,7 +2004,7 @@ Inverse telecine to convert 30i/60i back to original 24p film. If some frames st
 # Inverse telecine (30i to 24p conversion)
 # Full Docs: https://github.com/vapoursynth/vivtc
 
-order = 1  # Field order (0=bottom first, 1=top first)
+order = {{order}}  # Field order (0=bottom first, 1=top first)
 
 # VFM and VDecimate measure on 8-bit pictures, so they match on an 8-bit
 # copy and output the full-quality clip (clip2): nothing is lost to the
@@ -1792,7 +2034,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from dfttest2 import DFTTest
 
-clip = DFTTest(clip, sigma=8.0)
+clip = DFTTest(clip, sigma={{sigma}})
 ```
 
 </details>
@@ -1809,10 +2051,10 @@ from vsmlrt import DPIR, DPIRModel
 # Full Docs: https://github.com/AmusementClub/vs-mlrt/wiki/DPIR
 # Models: DPIRModel.drunet_color, DPIRModel.drunet_deblocking_color
 
-model       = DPIRModel.drunet_color
-strength    = 5
-fp16        = True
-num_streams = 1
+model       = getattr(DPIRModel, {{model}})
+strength    = {{strength}}
+fp16        = {{fp16}}
+num_streams = {{num_streams}}
 backend     = "auto"  # "tensorrt", "directml", "ncnn", or "auto" to use Vapourkit's global setting.
 
 backend = vk_backend(backend, fp16=fp16, num_streams=num_streams)
@@ -1857,7 +2099,7 @@ if 'vsutil' not in sys.modules:
 
 from denoise import KNLMeansCL
 
-clip = KNLMeansCL(clip, d=None, a=None, s=None, h=None)
+clip = KNLMeansCL(clip, d=(None if {{d}} < 0 else {{d}}), a=(None if {{a}} < 0 else {{a}}), s=(None if {{s}} < 0 else {{s}}), h=(None if {{h}} < 0 else {{h}}))
 ```
 
 </details>
@@ -1882,11 +2124,11 @@ clip = mc_degrain(
     prefilter=None,         # Optional prefilter clip or function
     mfilter=None,           # Optional filtered clip for motion compensation
     preset=MVToolsPreset.HQ_SAD,  # Quality preset (HQ_SAD, FAST, etc.)
-    tr=2,                   # Temporal radius (1-3 recommended)
-    blksize=16,             # Block size for motion estimation
-    overlap_div=2,          # Block overlap divisor (was "overlap")
-    refine=1,               # Motion vector refinement iterations
-    thsad=400,              # SAD threshold for denoising strength
+    tr={{tr}},                   # Temporal radius (1-3 recommended)
+    blksize={{blksize}},             # Block size for motion estimation
+    overlap_div={{overlap_div}},          # Block overlap divisor (was "overlap")
+    refine={{refine}},               # Motion vector refinement iterations
+    thsad={{thsad}},              # SAD threshold for denoising strength
     thsad_recalc=None,      # SAD threshold for recalculation
     limit=None,             # Pixel change limit
     thscd=None,             # Scene change detection threshold
@@ -1913,10 +2155,10 @@ from vsdenoise.mvtools.presets import MVToolsPreset
 
 clip = mc_degrain(
     clip,
-    tr=2,
-    thsad=400,
-    blksize=16,
-    overlap_div=2,  # was "overlap"
+    tr={{tr}},
+    thsad={{thsad}},
+    blksize={{blksize}},
+    overlap_div={{overlap_div}},  # was "overlap"
     preset=MVToolsPreset.HQ_SAD
 )
 ```
@@ -1935,7 +2177,7 @@ Non-Local Means Spatial Denoising Filter.
 
 from vsdenoise import nl_means
 
-clip = nl_means(clip, h=1.2, tr=1, a=2, s=4, backend=nl_means.Backend.ISPC)
+clip = nl_means(clip, h={{h}}, tr={{tr}}, a={{a}}, s={{s}}, backend=nl_means.Backend.ISPC)
 ```
 
 </details>
@@ -1952,7 +2194,7 @@ Non-Local Means Spatial Denoising Filter. Requires an Nvidia GPU.
 
 from vsdenoise import nl_means
 
-clip = nl_means(clip, h=1.2, tr=1, a=2, s=4, backend=nl_means.Backend.CUDA)
+clip = nl_means(clip, h={{h}}, tr={{tr}}, a={{a}}, s={{s}}, backend=nl_means.Backend.CUDA)
 ```
 
 </details>
@@ -1971,7 +2213,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from smdegrain import SMDegrain
 
-clip = SMDegrain(clip, tr=2, thSAD=300, RefineMotion=False, contrasharp=None, plane=4)
+clip = SMDegrain(clip, tr={{tr}}, thSAD={{th_sad}}, RefineMotion={{refine_motion}}, contrasharp=None, plane={{plane}})
 ```
 
 </details>
@@ -1993,7 +2235,7 @@ from SpotLess import SpotLess
 # The default smoother='tmedian' hardcodes the now-gone standalone tmedian
 # plugin; the script's own 'zsmooth' option reaches the same
 # TemporalMedian on the still-present zsmooth plugin.
-clip = SpotLess(clip, radT=1, thsad=10000, chroma=True, truemotion=True, smoother='zsmooth')
+clip = SpotLess(clip, radT={{rad_t}}, thsad={{thsad}}, chroma={{chroma}}, truemotion={{truemotion}}, smoother='zsmooth')
 ```
 
 </details>
@@ -2032,7 +2274,7 @@ if 'vsutil' not in sys.modules:
 
 from degrain import STPresso
 
-clip = STPresso(clip, limit=3, bias=24, RGmode=4, tthr=12, tlimit=3, tbias=49, back=1)
+clip = STPresso(clip, limit={{limit}}, bias={{bias}}, RGmode={{rg_mode}}, tthr={{tthr}}, tlimit={{tlimit}}, tbias={{tbias}}, back={{back}})
 ```
 
 </details>
@@ -2082,7 +2324,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from fade import fadein
 
-clip = fadein(clip, fadeframes=30)
+clip = fadein(clip, fadeframes={{fadeframes}})
 ```
 
 </details>
@@ -2101,7 +2343,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from fade import fadeout
 
-clip = fadeout(clip, fadeframes=30)
+clip = fadeout(clip, fadeframes={{fadeframes}})
 ```
 
 </details>
@@ -2122,11 +2364,11 @@ from vstools import sc_detect
 import vs_tiletools
 
 # Configuration
-model = RIFEModel.v4_10  # See available models at bottom
-multi = 2                # Frame multiplier (2=double FPS, 3=triple, etc.)
-fp16  = True             # FP16 precision
-use_sc_detect = True     # Enable scene change detection for better quality
-sc_threshold = 0.1       # Scene change detection threshold (higher = less sensitive)
+model = getattr(RIFEModel, {{model}})  # See available models at bottom
+multi = {{multi}}                # Frame multiplier (2=double FPS, 3=triple, etc.)
+fp16  = {{fp16}}             # FP16 precision
+use_sc_detect = {{use_sc_detect}}     # Enable scene change detection for better quality
+sc_threshold = {{sc_threshold}}       # Scene change detection threshold (higher = less sensitive)
 backend = "auto"         # "tensorrt", "directml", "ncnn", or "auto" to use Vapourkit's global setting.
 
 backend = vk_backend(backend, fp16=fp16)
@@ -2179,7 +2421,7 @@ Detects frames with low temporal difference and duplicates the previous frame if
 # a choice between two clips of the same length, with no arithmetic on frame
 # indices and nothing to get wrong at the ends.
 
-thresh = 0.3   # PlaneStatsDiff below which a frame counts as a duplicate.
+thresh = {{thresh}}   # PlaneStatsDiff below which a frame counts as a duplicate.
 
 if clip.format.color_family not in (vs.YUV, vs.GRAY):
     raise ValueError("Add Duplicates only reads luma, so it needs a YUV or GRAY clip.")
@@ -2215,7 +2457,7 @@ Removes specified frames from the clip.
 ```python
 # Full Docs: https://www.vapoursynth.com/doc/functions/video/deleteframes.html
 
-clip = core.std.DeleteFrames(clip, frames=[0, 5, 6])
+clip = core.std.DeleteFrames(clip, frames=[int(x.strip()) for x in {{frames}}.split(",") if x.strip()])
 ```
 
 </details>
@@ -2230,7 +2472,7 @@ Duplicates specified frames.
 ```python
 # Full Docs: https://www.vapoursynth.com/doc/functions/video/duplicateframes.html
 
-clip = core.std.DuplicateFrames(clip, frames=[0, 5, 10])
+clip = core.std.DuplicateFrames(clip, frames=[int(x.strip()) for x in {{frames}}.split(",") if x.strip()])
 ```
 
 </details>
@@ -2246,9 +2488,9 @@ Freezes frames in specified ranges using a replacement frame
 # Freeze on a specific frame
 # Full Docs: https://www.vapoursynth.com/doc/functions/video/freezeframes.html
 
-first = 0  # First frame to freeze
-last = 10  # Last frame to freeze
-replacement = 0  # Frame to use as replacement
+first = {{first}}  # First frame to freeze
+last = {{last}}  # Last frame to freeze
+replacement = {{replacement}}  # Frame to use as replacement
 
 clip = core.std.FreezeFrames(clip, first=[first], last=[last], replacement=[replacement])
 ```
@@ -2265,7 +2507,7 @@ Replace specified frames with the same frames from another clip.
 ```python
 # Full Docs: https://github.com/dnjulek/vapoursynth-zip/wiki/RFS
 
-clip = core.vszip.RFS(clip, original_clip, frames=[10, 20, 30])
+clip = core.vszip.RFS(clip, original_clip, frames=[int(x.strip()) for x in {{frames}}.split(",") if x.strip()])
 ```
 
 </details>
@@ -2281,9 +2523,9 @@ Extends a clip using various padding modes.
 # Full Docs: https://github.com/pifroggi/vs_tiletools?tab=readme-ov-file#tpad
 
 # Set pad amounts here:
-start = 0
-end   = 0
-mode  = "mirror" # Mode can be mirror, loop, repeat, black, or a custom color in 8-bit scale [128, 128, 128].
+start = {{start}}
+end   = {{end}}
+mode  = {{mode}} # Mode can be mirror, loop, repeat, black, or a custom color in 8-bit scale [128, 128, 128].
 
 import vs_tiletools
 clip = vs_tiletools.extend(clip, start=start, end=end, mode=mode)
@@ -2305,8 +2547,8 @@ Changes the reported FPS without modifying frames (reinterprets timing)
 # Change the FPS without dropping or duplicating frames
 # Full Docs: https://www.vapoursynth.com/doc/functions/video/assumefps.html
 
-fpsnum = 24000
-fpsden = 1001  # 23.976 fps
+fpsnum = {{fpsnum}}
+fpsden = {{fpsden}}  # 23.976 fps
 
 clip = core.std.AssumeFPS(clip, fpsnum=fpsnum, fpsden=fpsden)
 ```
@@ -2327,7 +2569,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from ChangeFPS import ChangeFPS
 
-clip = ChangeFPS(clip, target_fps_num=60, target_fps_den=1)
+clip = ChangeFPS(clip, target_fps_num={{target_fps_num}}, target_fps_den={{target_fps_den}})
 ```
 
 </details>
@@ -2343,8 +2585,8 @@ Selects every Nth frame from the clip to reduce frame rate
 # Select every Nth frame
 # Full Docs: https://www.vapoursynth.com/doc/functions/video/selectevery.html
 
-cycle = 5  # Take 1 frame every N frames
-offsets = 0  # Which frame in the cycle to take
+cycle = {{cycle}}  # Take 1 frame every N frames
+offsets = {{offsets}}  # Which frame in the cycle to take
 
 clip = core.std.SelectEvery(clip, cycle=cycle, offsets=[offsets])
 ```
@@ -2364,7 +2606,8 @@ Restores the original frame rate by dropping duplicate and blended frames, e.g. 
 
 # The frame rate to restore. None restores 25 fps from a 59.94 or 29.97 clip:
 # right for a PAL show converted to NTSC, wrong for NTSC film, which is 24000/1001.
-frate = 24000/1001
+_frate_parts = {{frate}}.split("/")
+frate = float(_frate_parts[0]) / float(_frate_parts[1]) if len(_frate_parts) == 2 else float(_frate_parts[0])
 import sys
 sys.path.insert(0, r'hybrid_filters')
 
@@ -2389,7 +2632,7 @@ if 'vsutil' not in sys.modules:
 
 from srestore import sRestoreMUVs
 
-clip = sRestoreMUVs(clip, frate=frate, omode=6, mode=2, thresh=16)
+clip = sRestoreMUVs(clip, frate=frate, omode={{omode}}, mode={{mode}}, thresh={{thresh}})
 ```
 
 </details>
@@ -2411,7 +2654,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from FillDuplicateFrames import FillDuplicateFrames
 
-fdf = FillDuplicateFrames(clip, mode='FillDuplicate', thresh=0.001, method='SVP', debug=False)
+fdf = FillDuplicateFrames(clip, mode='FillDuplicate', thresh={{thresh}}, method='SVP', debug={{debug}})
 clip = fdf.out
 ```
 
@@ -2439,7 +2682,8 @@ from ReplaceMultipleFrames import ReplaceMultipleFrames
 # input while this pipeline runs 16-bit - it would still fail per-interval
 # even with a valid interval. method='MV' uses mvtools (already a dependency
 # here) instead and has no such restriction.
-rmf = ReplaceMultipleFrames(clip, intervals=[[100, 105], [200, 209]], method='MV', debug=False)
+import ast
+rmf = ReplaceMultipleFrames(clip, intervals=ast.literal_eval({{intervals}}), method='MV', debug={{debug}})
 clip = rmf.out
 ```
 
@@ -2458,12 +2702,12 @@ Very high quality and realistic grain generator that animates the grain, adds op
 ```python
 # Full Docs: https://github.com/pifroggi/vs_grain
 
-iterations  = 800  # Higher is more realistic, but slower.
-size        = 0.3  # Average size of grain particles.
-deviation   = 0.0  # size variation of grain particles. High values cause bad outputs, use with caution.
-blur        = 0.8  # Generates smoother grain.
-opacity     = [0.1, 0.1, 0.1]  # Grain opacity for [shadows, midtones, highlights].
-num_streams = 1  # Number of parallel GPU streams.
+iterations  = {{iterations}}  # Higher is more realistic, but slower.
+size        = {{size}}  # Average size of grain particles.
+deviation   = {{deviation}}  # size variation of grain particles. High values cause bad outputs, use with caution.
+blur        = {{blur}}  # Generates smoother grain.
+opacity     = [{{opacity_shadows}}, {{opacity_midtones}}, {{opacity_highlights}}]  # Grain opacity for [shadows, midtones, highlights].
+num_streams = {{num_streams}}  # Number of parallel GPU streams.
 
 
 import vs_grain
@@ -2486,7 +2730,7 @@ Stabilizes film grain to reduce temporal flickering
 from vsrgtools import remove_grain
 
 # Temporal smoothing of grain
-clip = remove_grain(clip, mode=19)
+clip = remove_grain(clip, mode={{mode}})
 ```
 
 </details>
@@ -2499,9 +2743,9 @@ Adds film grain fitted to real sources. Apply after upscaling, at the final reso
 <summary>Show code</summary>
 
 ```python
-model    = "mega_v1"  # "mega_v1" is stronger, harsher grain. "real_v5" is softer.
-strength = 1.0        # Scales the grain. 1.0 is as fitted.
-seed     = 0          # Same seed gives the same grain on every render.
+model    = {{model}}  # "mega_v1" is stronger, harsher grain. "real_v5" is softer.
+strength = {{strength}}        # Scales the grain. 1.0 is as fitted.
+seed     = {{seed}}          # Same seed gives the same grain on every render.
 backend  = "auto"     # "cpu", "cuda", or "auto" to use Vapourkit's global setting.
 
 
@@ -2540,7 +2784,7 @@ Detects frames with low temporal difference and duplicates the previous frame if
 # a choice between two clips of the same length, with no arithmetic on frame
 # indices and nothing to get wrong at the ends.
 
-thresh = 0.3   # PlaneStatsDiff below which a frame counts as a duplicate.
+thresh = {{thresh}}   # PlaneStatsDiff below which a frame counts as a duplicate.
 
 if clip.format.color_family not in (vs.YUV, vs.GRAY):
     raise ValueError("Add Duplicates only reads luma, so it needs a YUV or GRAY clip.")
@@ -2608,7 +2852,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from edge import bbmod
 
-clip = bbmod(clip, cTop=0, cBottom=0, cLeft=0, cRight=0, thresh=128, blur=999)
+clip = bbmod(clip, cTop={{c_top}}, cBottom={{c_bottom}}, cLeft={{c_left}}, cRight={{c_right}}, thresh={{thresh}}, blur={{blur}})
 ```
 
 </details>
@@ -2627,7 +2871,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from ChangeFPS import ChangeFPS
 
-clip = ChangeFPS(clip, target_fps_num=60, target_fps_den=1)
+clip = ChangeFPS(clip, target_fps_num={{target_fps_num}}, target_fps_den={{target_fps_den}})
 ```
 
 </details>
@@ -2646,7 +2890,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from cqtgmc import CQTGMC
 
-clip = CQTGMC(clip, Sharpness=0.25, thSAD1=192, thSAD2=320, tff=True, openCL=False)
+clip = CQTGMC(clip, Sharpness={{sharpness}}, thSAD1={{th_sad1}}, thSAD2={{th_sad2}}, tff={{tff}}, openCL={{opencl}})
 ```
 
 </details>
@@ -2665,7 +2909,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from CPreview import CPreview
 
-clip = CPreview(clip, CL=10, CR=10, CT=10, CB=10, Frame=False, Time=False, Type=1)
+clip = CPreview(clip, CL={{cl}}, CR={{cr}}, CT={{ct}}, CB={{cb}}, Frame={{frame}}, Time={{time}}, Type={{preview_type}})
 ```
 
 </details>
@@ -2706,7 +2950,7 @@ from vskernels import Bicubic
 from vstools import depth
 
 src_depth = clip.format.bits_per_sample
-clip = Bicubic(b=0.0, c=0.5).descale(depth(clip, 32), width=1280, height=720)
+clip = Bicubic(b={{b}}, c={{c}}).descale(depth(clip, 32), width={{width}}, height={{height}})
 clip = depth(clip, src_depth)
 ```
 
@@ -2728,7 +2972,7 @@ from vskernels import Bilinear
 from vstools import depth
 
 src_depth = clip.format.bits_per_sample
-clip = Bilinear().descale(depth(clip, 32), width=1280, height=720)
+clip = Bilinear().descale(depth(clip, 32), width={{width}}, height={{height}})
 clip = depth(clip, src_depth)
 ```
 
@@ -2748,7 +2992,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from deblock import Deblock_QED
 
-clip = Deblock_QED(clip, quant1=24, quant2=26, aOff1=1, bOff1=2, aOff2=1, bOff2=2, uv=3)
+clip = Deblock_QED(clip, quant1={{quant1}}, quant2={{quant2}}, aOff1={{a_off1}}, bOff1={{b_off1}}, aOff2={{a_off2}}, bOff2={{b_off2}}, uv={{uv}})
 ```
 
 </details>
@@ -2787,7 +3031,7 @@ if 'vsutil' not in sys.modules:
 
 from dehalo import DeHalo_alpha
 
-clip = DeHalo_alpha(clip, rx=2.0, ry=2.0, darkstr=1.0, brightstr=1.0, lowsens=50.0, highsens=50.0, ss=1.5)
+clip = DeHalo_alpha(clip, rx={{rx}}, ry={{ry}}, darkstr={{darkstr}}, brightstr={{brightstr}}, lowsens={{lowsens}}, highsens={{highsens}}, ss={{ss}})
 ```
 
 </details>
@@ -2808,7 +3052,7 @@ from vskernels import Lanczos
 from vstools import depth
 
 src_depth = clip.format.bits_per_sample
-clip = Lanczos(taps=3).descale(depth(clip, 32), width=1280, height=720)
+clip = Lanczos(taps={{taps}}).descale(depth(clip, 32), width={{width}}, height={{height}})
 clip = depth(clip, src_depth)
 ```
 
@@ -2830,7 +3074,7 @@ from vskernels import Spline36
 from vstools import depth
 
 src_depth = clip.format.bits_per_sample
-clip = Spline36().descale(depth(clip, 32), width=1280, height=720)
+clip = Spline36().descale(depth(clip, 32), width={{width}}, height={{height}})
 clip = depth(clip, src_depth)
 ```
 
@@ -2869,7 +3113,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from dfttest2 import DFTTest
 
-clip = DFTTest(clip, sigma=8.0)
+clip = DFTTest(clip, sigma={{sigma}})
 ```
 
 </details>
@@ -2888,7 +3132,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from fade import fadein
 
-clip = fadein(clip, fadeframes=30)
+clip = fadein(clip, fadeframes={{fadeframes}})
 ```
 
 </details>
@@ -2907,7 +3151,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from fade import fadeout
 
-clip = fadeout(clip, fadeframes=30)
+clip = fadeout(clip, fadeframes={{fadeframes}})
 ```
 
 </details>
@@ -2926,7 +3170,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from FillDuplicateFrames import FillDuplicateFrames
 
-fdf = FillDuplicateFrames(clip, mode='FillDuplicate', thresh=0.001, method='SVP', debug=False)
+fdf = FillDuplicateFrames(clip, mode='FillDuplicate', thresh={{thresh}}, method='SVP', debug={{debug}})
 clip = fdf.out
 ```
 
@@ -2946,7 +3190,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from chromaBleeding import FixChromaBleedingMod
 
-clip = FixChromaBleedingMod(clip, cx=4, cy=4, thr=4.0, strength=0.8, blur=False)
+clip = FixChromaBleedingMod(clip, cx={{cx}}, cy={{cy}}, thr={{thr}}, strength={{strength}}, blur={{blur}})
 ```
 
 </details>
@@ -2968,9 +3212,9 @@ from deband import GradFun3
 # thr_det is derived from thr, so thr has to be a name before the call rather
 # than only a keyword inside it — as a bare name in the argument list it was a
 # NameError every time, whatever the source.
-thr = 0.35
+thr = {{thr}}
 
-clip = GradFun3(clip, thr=thr, radius=16, elast=3.0, mask=2, mode=2, ampo=1, ampn=0, pat=32, dyn=False, staticnoise=False, smode=2, thr_det=2 + round(max(thr - 0.35, 0) / 0.3), debug=False, planes=[0], bits=None)
+clip = GradFun3(clip, thr=thr, radius={{radius}}, elast={{elast}}, mask={{mask}}, mode={{mode}}, ampo=1, ampn=0, pat=32, dyn={{dyn}}, staticnoise={{staticnoise}}, smode={{smode}}, thr_det=2 + round(max(thr - 0.35, 0) / 0.3), debug=False, planes=[0], bits=None)
 ```
 
 </details>
@@ -2989,7 +3233,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from dering import HQDeringmod
 
-clip = HQDeringmod(clip, mrad=1, msmooth=1, incedge=False, mthr=60, thr=12.0, elast=2.0, show=False)
+clip = HQDeringmod(clip, mrad={{mrad}}, msmooth={{msmooth}}, incedge={{incedge}}, mthr={{mthr}}, thr={{thr}}, elast={{elast}}, show={{show}})
 ```
 
 </details>
@@ -3008,7 +3252,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from hysteria import Hysteria
 
-clip = Hysteria(clip, strength=1.0, usemask=True, lowthresh=6, highthresh=20, luma_cap=191)
+clip = Hysteria(clip, strength={{strength}}, usemask={{usemask}}, lowthresh={{lowthresh}}, highthresh={{highthresh}}, luma_cap={{luma_cap}})
 ```
 
 </details>
@@ -3027,7 +3271,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from killerspots import KillerSpots
 
-clip = KillerSpots(clip, limit=10, advanced=False)
+clip = KillerSpots(clip, limit={{limit}}, advanced={{advanced}})
 ```
 
 </details>
@@ -3066,7 +3310,7 @@ if 'vsutil' not in sys.modules:
 
 from denoise import KNLMeansCL
 
-clip = KNLMeansCL(clip, d=None, a=None, s=None, h=None)
+clip = KNLMeansCL(clip, d=(None if {{d}} < 0 else {{d}}), a=(None if {{a}} < 0 else {{a}}), s=(None if {{s}} < 0 else {{s}}), h=(None if {{h}} < 0 else {{h}}))
 ```
 
 </details>
@@ -3085,7 +3329,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from sharpen import LSFmod
 
-clip = LSFmod(clip, strength=100, Smode=2, Lmode=1, edgemode=1, overshoot=1, undershoot=1)
+clip = LSFmod(clip, strength={{strength}}, Smode={{smode}}, Lmode={{lmode}}, edgemode={{edgemode}}, overshoot={{overshoot}}, undershoot={{undershoot}})
 ```
 
 </details>
@@ -3110,7 +3354,7 @@ from vstools import depth
 # picture, not just the dot crawl being removed, so it is worth taking the
 # most the filter will accept.
 src_depth = clip.format.bits_per_sample
-clip = LUTDeCrawl(depth(clip, 10), ythresh=10, cthresh=10, maxdiff=50, scnchg=25, usemaxdiff=True)
+clip = LUTDeCrawl(depth(clip, 10), ythresh={{ythresh}}, cthresh={{cthresh}}, maxdiff={{maxdiff}}, scnchg={{scnchg}}, usemaxdiff={{usemaxdiff}})
 clip = depth(clip, src_depth)
 ```
 
@@ -3130,7 +3374,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from derainbow import LUTDeRainbow
 
-clip = LUTDeRainbow(clip, cthresh=10, ythresh=10, y=True, linkUV=True)
+clip = LUTDeRainbow(clip, cthresh={{cthresh}}, ythresh={{ythresh}}, y={{y}}, linkUV={{link_uv}})
 ```
 
 </details>
@@ -3149,7 +3393,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from nnedi3_resample import nnedi3_resample
 
-clip = nnedi3_resample(clip, target_width=1920, target_height=1080)
+clip = nnedi3_resample(clip, target_width={{target_width}}, target_height={{target_height}})
 ```
 
 </details>
@@ -3212,7 +3456,7 @@ def _nnedi3_rpow2(clip, rfactor=2, width=None, height=None, correct_shift=True, 
     return last
 
 
-clip = _nnedi3_rpow2(clip, rfactor=2, correct_shift=True, kernel="spline36")
+clip = _nnedi3_rpow2(clip, rfactor={{rfactor}}, correct_shift={{correct_shift}}, kernel={{kernel}})
 ```
 
 </details>
@@ -3251,7 +3495,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from proToon import proToon
 
-clip = proToon(clip, strength=48, luma_cap=191, threshold=4, thinning=24, sharpen=True, mask=True)
+clip = proToon(clip, strength={{strength}}, luma_cap={{luma_cap}}, threshold={{threshold}}, thinning={{thinning}}, sharpen={{sharpen}}, mask={{mask}})
 ```
 
 </details>
@@ -3311,7 +3555,7 @@ if not hasattr(_qtgmc.core, 'eedi3vk') and hasattr(core, 'eedi3vk2'):
 
     _qtgmc.core = _CoreWithEedi3vk()
 
-clip = QTGMC(clip, Preset='Slower', FPSDivisor=1, TFF=None)
+clip = QTGMC(clip, Preset={{preset}}, FPSDivisor={{fps_divisor}}, TFF={"auto": None, "tff": True, "bff": False}[{{tff}}])
 ```
 
 </details>
@@ -3338,7 +3582,8 @@ from ReplaceMultipleFrames import ReplaceMultipleFrames
 # input while this pipeline runs 16-bit - it would still fail per-interval
 # even with a valid interval. method='MV' uses mvtools (already a dependency
 # here) instead and has no such restriction.
-rmf = ReplaceMultipleFrames(clip, intervals=[[100, 105], [200, 209]], method='MV', debug=False)
+import ast
+rmf = ReplaceMultipleFrames(clip, intervals=ast.literal_eval({{intervals}}), method='MV', debug={{debug}})
 clip = rmf.out
 ```
 
@@ -3358,7 +3603,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from masked import retinex_edgemask
 
-clip = retinex_edgemask(clip, sigma=1, draft=False)
+clip = retinex_edgemask(clip, sigma={{sigma}}, draft={{draft}})
 ```
 
 </details>
@@ -3377,7 +3622,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from smdegrain import SMDegrain
 
-clip = SMDegrain(clip, tr=2, thSAD=300, RefineMotion=False, contrasharp=None, plane=4)
+clip = SMDegrain(clip, tr={{tr}}, thSAD={{th_sad}}, RefineMotion={{refine_motion}}, contrasharp=None, plane={{plane}})
 ```
 
 </details>
@@ -3399,7 +3644,7 @@ from SpotLess import SpotLess
 # The default smoother='tmedian' hardcodes the now-gone standalone tmedian
 # plugin; the script's own 'zsmooth' option reaches the same
 # TemporalMedian on the still-present zsmooth plugin.
-clip = SpotLess(clip, radT=1, thsad=10000, chroma=True, truemotion=True, smoother='zsmooth')
+clip = SpotLess(clip, radT={{rad_t}}, thsad={{thsad}}, chroma={{chroma}}, truemotion={{truemotion}}, smoother='zsmooth')
 ```
 
 </details>
@@ -3417,7 +3662,8 @@ Restores the original frame rate by dropping duplicate and blended frames, e.g. 
 
 # The frame rate to restore. None restores 25 fps from a 59.94 or 29.97 clip:
 # right for a PAL show converted to NTSC, wrong for NTSC film, which is 24000/1001.
-frate = 24000/1001
+_frate_parts = {{frate}}.split("/")
+frate = float(_frate_parts[0]) / float(_frate_parts[1]) if len(_frate_parts) == 2 else float(_frate_parts[0])
 import sys
 sys.path.insert(0, r'hybrid_filters')
 
@@ -3442,7 +3688,7 @@ if 'vsutil' not in sys.modules:
 
 from srestore import sRestoreMUVs
 
-clip = sRestoreMUVs(clip, frate=frate, omode=6, mode=2, thresh=16)
+clip = sRestoreMUVs(clip, frate=frate, omode={{omode}}, mode={{mode}}, thresh={{thresh}})
 ```
 
 </details>
@@ -3466,9 +3712,9 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from stabilize import AverageFrames
 
-dxmax = 4
-dymax = 4
-mirror = 0
+dxmax = {{dxmax}}
+dymax = {{dymax}}
+mirror = {{mirror}}
 
 temp = AverageFrames(clip, weights=[1] * 15, scenechange=25 / 255)
 if hasattr(core, 'zsmooth'):
@@ -3516,7 +3762,7 @@ if 'vsutil' not in sys.modules:
 
 from degrain import STPresso
 
-clip = STPresso(clip, limit=3, bias=24, RGmode=4, tthr=12, tlimit=3, tbias=49, back=1)
+clip = STPresso(clip, limit={{limit}}, bias={{bias}}, RGmode={{rg_mode}}, tthr={{tthr}}, tlimit={{tlimit}}, tbias={{tbias}}, back={{back}})
 ```
 
 </details>
@@ -3535,7 +3781,37 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from color import Tweak
 
-clip = Tweak(clip, hue=None, sat=None, bright=None, cont=None, coring=True)
+# Tweak adds the brightness in the clip's own sample scale. It is set on a
+# 0-255 scale and converted the way VapourSynth's resize converts 8-bit
+# samples: x256 at 16-bit on limited range, x257 on full range (and on RGB
+# with no range tagged), /255 on float. The range is each frame's _Range
+# property, or limited for an untagged YUV/GRAY clip, as resize assumes.
+brightness = {{brightness}}
+_fmt = clip.format
+_src = clip
+
+def _brightness(full):
+    if _fmt.sample_type == vs.FLOAT:
+        return brightness / 255
+    bits = _fmt.bits_per_sample
+    return brightness * ((1 << bits) - 1) / 255 if full else brightness * (1 << (bits - 8))
+
+def _vk_by_range(src, build):
+    # build(full) makes the clip for one range; each frame gets the one for its range.
+    if src.format.sample_type == vs.FLOAT:
+        return build(True)
+    limited, full = build(False), build(True)
+    untagged_full = src.format.color_family == vs.RGB
+    def _pick(n, f):
+        tagged = f.props.get("_Range", f.props.get("_ColorRange"))
+        is_full = untagged_full if tagged is None else int(tagged) == int(vs.RANGE_FULL)
+        return full if is_full else limited
+    return core.std.FrameEval(limited, _pick, prop_src=src, clip_src=[limited, full])
+
+def _tweak(full):
+    return Tweak(_src, hue=(None if {{hue}} == 0 else {{hue}}), sat=(None if {{sat}} == 1 else {{sat}}), bright=(None if brightness == 0 else _brightness(full)), cont=(None if {{cont}} == 1 else {{cont}}), coring={{coring}})
+
+clip = _vk_by_range(_src, _tweak) if brightness != 0 else _tweak(True)
 ```
 
 </details>
@@ -3554,7 +3830,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from residual import Vinverse
 
-clip = Vinverse(clip, sstr=2.7, amnt=255, chroma=True, scl=0.25)
+clip = Vinverse(clip, sstr={{sstr}}, amnt={{amnt}}, chroma={{chroma}}, scl={{scl}})
 ```
 
 </details>
@@ -3579,8 +3855,8 @@ from vstools import vs, core
 original = clip
 # filtered = your_filter(clip)
 # Limit how much the filter can change from original
-thr = 1.0  # Threshold for limiting (applied to both dark and bright diffs)
-elast = 2.0  # Elasticity
+thr = {{thr}}  # Threshold for limiting (applied to both dark and bright diffs)
+elast = {{elast}}  # Elasticity
 # clip = core.vszip.LimitFilter(filtered, original, dark_thr=thr, bright_thr=thr, elast=elast)
 
 clip = core.vszip.LimitFilter(clip, clip, dark_thr=thr, bright_thr=thr, elast=elast)
@@ -3605,7 +3881,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from hysteria import Hysteria
 
-clip = Hysteria(clip, strength=1.0, usemask=True, lowthresh=6, highthresh=20, luma_cap=191)
+clip = Hysteria(clip, strength={{strength}}, usemask={{usemask}}, lowthresh={{lowthresh}}, highthresh={{highthresh}}, luma_cap={{luma_cap}})
 ```
 
 </details>
@@ -3624,7 +3900,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from proToon import proToon
 
-clip = proToon(clip, strength=48, luma_cap=191, threshold=4, thinning=24, sharpen=True, mask=True)
+clip = proToon(clip, strength={{strength}}, luma_cap={{luma_cap}}, threshold={{threshold}}, thinning={{thinning}}, sharpen={{sharpen}}, mask={{mask}})
 ```
 
 </details>
@@ -3647,8 +3923,10 @@ from vsmasktools import Morpho
 # Binarize a mask to pure black and white.
 # binarize() moved onto the Morpho class; binarize_mask() is the variant meant
 # for mask clips (every plane shares one value range).
-thr = 32768  # Threshold (middle value for 16-bit)
-clip = Morpho.binarize_mask(clip, midthr=thr)
+# The threshold is on a 0-255 scale; binarize_mask takes it normalised (0-1)
+# and scales it to the clip's bit depth itself.
+threshold = {{threshold}}
+clip = Morpho.binarize_mask(clip, midthr=threshold / 255)
 ```
 
 </details>
@@ -3664,7 +3942,7 @@ Masks leftover combing from deinterlacing or inverse telecining.
 # Full Docs: https://github.com/dnjulek/vapoursynth-zip/wiki/CombMask
 
 gray = core.resize.Point(clip, format=vs.GRAY8)
-clip = core.vszip.CombMask(gray, cthresh = 6, mthresh = 9, expand = True, metric = 0)
+clip = core.vszip.CombMask(gray, cthresh={{cthresh}}, mthresh={{mthresh}}, expand={{expand}}, metric={{metric}})
 ```
 
 </details>
@@ -3680,7 +3958,7 @@ Masks leftover combing from deinterlacing or inverse telecining.
 # Full Docs: https://github.com/dnjulek/vapoursynth-zip/wiki/CombMaskMT
 
 gray = core.resize.Point(clip, format=vs.GRAY8)
-clip = core.vszip.CombMaskMT(gray, thY1=30, thY2=30)
+clip = core.vszip.CombMaskMT(gray, thY1={{thY1}}, thY2={{thY2}})
 ```
 
 </details>
@@ -3700,7 +3978,7 @@ from vsmasktools import detail_mask
 # Create a mask highlighting detailed areas
 # rxsigma was folded into a single sigma control upstream; there is no
 # separate "rx" pass anymore.
-sigma = 1.0
+sigma = {{sigma}}
 clip = detail_mask(clip, sigma=sigma)
 ```
 
@@ -3724,17 +4002,17 @@ from vsexprtools import norm_expr
 # optionally binarized" mask by hand.
 clip_a = clip
 clip_b = clip  # Replace with your second clip
-thr = 0  # Threshold for differences; 0 leaves the raw abs-diff unbinarized
+threshold = {{threshold}}  # 0-255 scale; 0 leaves the raw abs-diff unbinarized
 clip = norm_expr([clip_a, clip_b], "x y - abs")
-if thr > 0:
-    clip = Morpho.binarize_mask(clip, midthr=thr)
+if threshold > 0:
+    clip = Morpho.binarize_mask(clip, midthr=threshold / 255)  # binarize_mask takes 0-1
 ```
 
 </details>
 
 ### Edge Mask 
 
-Masks edges in white with various edge detection algorithms.
+Masks edges in white with various edge detection algorithms. By default a Canny edge map: thin white edges on black.
 
 <details>
 <summary>Show code</summary>
@@ -3742,8 +4020,15 @@ Masks edges in white with various edge detection algorithms.
 ```python
 # Full Docs: https://github.com/HomeOfVapourSynthEvolution/VapourSynth-TCanny
 
+# The defaults are the plugin's own: a Canny edge map (mode 0) from the
+# Prewitt operator after a sigma 1.5 blur, with TCanny's hysteresis
+# thresholds (8 and 1 on the 8-bit scale, scaled to the clip's depth).
+# Mode 1 writes the gradient magnitude instead, a soft mask whose brightness
+# follows edge strength: Prewitt gives 1.5x the step across an edge, Sobel 4x
+# and Scharr 16x, clamped to white, so raise Scale or pick Sobel/Scharr for a
+# brighter mask.
 gray = core.std.ShufflePlanes(clip, planes=0, colorfamily=vs.GRAY)
-clip = core.tcanny.TCanny(gray, sigma=0.5, mode=1, op=1, scale=1.0)
+clip = core.tcanny.TCanny(gray, sigma={{sigma}}, mode={{mode}}, op={{op}}, scale={{scale}})
 ```
 
 </details>
@@ -3761,7 +4046,8 @@ Creates high-quality edge mask using Farid 5x5 edge detection
 from vsmasktools import Farid
 
 # Create edge mask using Farid edge detection (high quality)
-mask = Farid().edgemask(clip, lthr=0.0, hthr=65535, multi=1.0)
+# Thresholds are on a 0-255 scale; vsmasktools takes them normalised (0-1).
+mask = Farid().edgemask(clip, lthr={{low_threshold}} / 255, hthr={{high_threshold}} / 255, multi={{multi}})
 clip = mask
 ```
 
@@ -3780,7 +4066,8 @@ Creates stylized edge mask using Flow-based Difference of Gaussians (FDoG)
 from vsmasktools import FDoG
 
 # Create edge mask using Flow-based Difference of Gaussians
-mask = FDoG().edgemask(clip, lthr=0.0, hthr=65535, multi=1.0)
+# Thresholds are on a 0-255 scale; vsmasktools takes them normalised (0-1).
+mask = FDoG().edgemask(clip, lthr={{low_threshold}} / 255, hthr={{high_threshold}} / 255, multi={{multi}})
 clip = mask
 ```
 
@@ -3799,7 +4086,8 @@ Creates edge mask using Frei-Chen G41 edge detection operator
 from vsmasktools import FreyChenG41
 
 # Create edge mask using Frei-Chen edge detection
-mask = FreyChenG41().edgemask(clip, lthr=0.0, hthr=65535, multi=1.0)
+# Thresholds are on a 0-255 scale; vsmasktools takes them normalised (0-1).
+mask = FreyChenG41().edgemask(clip, lthr={{low_threshold}} / 255, hthr={{high_threshold}} / 255, multi={{multi}})
 clip = mask
 ```
 
@@ -3820,8 +4108,8 @@ from vsmasktools import luma_mask
 # Create a mask based on luma values.
 # Thresholds are now normalized 0.0-1.0 (32-bit float scale) instead of raw
 # pixel values, so they no longer depend on the working bit depth.
-thr_lo = 0.0  # Low threshold (black)
-thr_hi = 1.0  # High threshold (white)
+thr_lo = {{thr_lo}}  # Low threshold (black)
+thr_hi = {{thr_hi}}  # High threshold (white)
 clip = luma_mask(clip, thr_lo=thr_lo, thr_hi=thr_hi)
 ```
 
@@ -3841,7 +4129,7 @@ from vsmasktools import Morpho
 
 # Expand (dilate) a mask. expand() moved onto Morpho and now takes explicit
 # horizontal/vertical iteration counts instead of a single "iterations".
-iterations = 2
+iterations = {{iterations}}
 clip = Morpho.expand(clip, sw=iterations, sh=iterations)
 ```
 
@@ -3863,7 +4151,7 @@ from vsmasktools import Morpho
 # not the Morpho.inflate() averaging filter of the same name (that's a
 # different, unrelated operation std.Inflate always was). Morpho.closing is
 # the direct replacement: dilation followed by erosion.
-iterations = 2
+iterations = {{iterations}}
 clip = Morpho.closing(clip, iterations=iterations)
 ```
 
@@ -3883,7 +4171,7 @@ from vsmasktools import Morpho
 
 # Inpand (erode) a mask. inpand() moved onto Morpho and now takes explicit
 # horizontal/vertical iteration counts instead of a single "iterations".
-iterations = 2
+iterations = {{iterations}}
 clip = Morpho.inpand(clip, sw=iterations, sh=iterations)
 ```
 
@@ -3905,7 +4193,7 @@ from vsmasktools import Morpho
 # not the Morpho.deflate() averaging filter of the same name (that's a
 # different, unrelated operation std.Deflate always was). Morpho.opening is
 # the direct replacement: erosion followed by dilation.
-iterations = 2
+iterations = {{iterations}}
 clip = Morpho.opening(clip, iterations=iterations)
 ```
 
@@ -3922,7 +4210,7 @@ Creates a mask of moving pixels. Every output pixel will be set to the absolute 
 # Full Docs: https://github.com/dubhater/vapoursynth-motionmask
 
 gray = core.std.ShufflePlanes(clip, planes=0, colorfamily=vs.GRAY)
-clip = core.motionmask.MotionMask(gray, th1=[10, 10, 10], th2=[10, 10, 10], tht=10, sc_value=0)
+clip = core.motionmask.MotionMask(gray, th1=[{{th1}}, {{th1}}, {{th1}}], th2=[{{th2}}, {{th2}}, {{th2}}], tht={{tht}}, sc_value={{sc_value}})
 ```
 
 </details>
@@ -3969,7 +4257,8 @@ Creates an edge mask using Prewitt edge detection from vsmasktools
 from vsmasktools import Prewitt
 
 # Create edge mask using Prewitt edge detection
-mask = Prewitt().edgemask(clip, lthr=0.0, hthr=65535, multi=1.0)
+# Thresholds are on a 0-255 scale; vsmasktools takes them normalised (0-1).
+mask = Prewitt().edgemask(clip, lthr={{low_threshold}} / 255, hthr={{high_threshold}} / 255, multi={{multi}})
 clip = mask
 ```
 
@@ -3989,7 +4278,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from masked import retinex_edgemask
 
-clip = retinex_edgemask(clip, sigma=1, draft=False)
+clip = retinex_edgemask(clip, sigma={{sigma}}, draft={{draft}})
 ```
 
 </details>
@@ -4008,7 +4297,8 @@ from vsmasktools import Sobel
 
 # RidgeDetect is now an abstract base class; Sobel is a concrete ridge-capable
 # detector (same choice as the "Sobel Edge Mask" template).
-mask = Sobel().ridgemask(clip, lthr=0.0, hthr=65535, multi=1.0)
+# Thresholds are on a 0-255 scale; vsmasktools takes them normalised (0-1).
+mask = Sobel().ridgemask(clip, lthr={{low_threshold}} / 255, hthr={{high_threshold}} / 255, multi={{multi}})
 clip = mask
 ```
 
@@ -4027,7 +4317,8 @@ Creates an edge mask using Scharr edge detection (improved Sobel) from vsmasktoo
 from vsmasktools import Scharr
 
 # Create edge mask using Scharr edge detection
-mask = Scharr().edgemask(clip, lthr=0.0, hthr=65535, multi=1.0)
+# Thresholds are on a 0-255 scale; vsmasktools takes them normalised (0-1).
+mask = Scharr().edgemask(clip, lthr={{low_threshold}} / 255, hthr={{high_threshold}} / 255, multi={{multi}})
 clip = mask
 ```
 
@@ -4046,7 +4337,8 @@ Creates an edge mask using Sobel edge detection from vsmasktools
 from vsmasktools import Sobel
 
 # Create edge mask using Sobel edge detection
-mask = Sobel().edgemask(clip, lthr=0.0, hthr=65535, multi=1.0)
+# Thresholds are on a 0-255 scale; vsmasktools takes them normalised (0-1).
+mask = Sobel().edgemask(clip, lthr={{low_threshold}} / 255, hthr={{high_threshold}} / 255, multi={{multi}})
 clip = mask
 ```
 
@@ -4065,7 +4357,7 @@ Displays the current frame number on each frame
 ```python
 # Display frame number on clip
 
-clip = core.text.FrameNum(clip, alignment=9)
+clip = core.text.FrameNum(clip, alignment={{alignment}})
 ```
 
 </details>
@@ -4081,8 +4373,8 @@ Adds text overlay to the clip for annotations or debugging
 # Add text overlay to clip
 # Full Docs: https://www.vapoursynth.com/doc/functions/video/text.html
 
-text = "Sample Text"
-alignment = 7  # 1-9 (numpad layout: 7=top-left, 5=center, 3=bottom-right)
+text = {{text}}
+alignment = {{alignment}}  # 1-9 (numpad layout: 7=top-left, 5=center, 3=bottom-right)
 
 clip = core.text.Text(clip, text=text, alignment=alignment)
 ```
@@ -4106,7 +4398,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from edge import bbmod
 
-clip = bbmod(clip, cTop=0, cBottom=0, cLeft=0, cRight=0, thresh=128, blur=999)
+clip = bbmod(clip, cTop={{c_top}}, cBottom={{c_bottom}}, cLeft={{c_left}}, cRight={{c_right}}, thresh={{thresh}}, blur={{blur}})
 ```
 
 </details>
@@ -4130,7 +4422,29 @@ bottom = {{crop_bottom}}
 
 
 if any((left, right, top, bottom)):
-    clip = core.std.Crop(clip, left=left, right=right, top=top, bottom=bottom)
+    step_w = 1 << clip.format.subsampling_w
+    step_h = 1 << clip.format.subsampling_h
+    if left % step_w == 0 and right % step_w == 0 and top % step_h == 0 and bottom % step_h == 0:
+        clip = core.std.Crop(clip, left=left, right=right, top=top, bottom=bottom)
+    else:
+        out_w = clip.width - left - right
+        out_h = clip.height - top - bottom
+        if out_w <= 0 or out_h <= 0:
+            raise ValueError(f"Crop removes the entire frame ({clip.width}x{clip.height}).")
+        if out_w % step_w != 0 or out_h % step_h != 0:
+            raise ValueError(
+                f"Crop output {out_w}x{out_h} must be divisible by {step_w}x{step_h} "
+                f"for {clip.format.name}. Adjust left/right or top/bottom by 1 px, or enable Mod 2 snap."
+            )
+        clip = core.resize.Spline36(
+            clip,
+            width=out_w,
+            height=out_h,
+            src_left=left,
+            src_top=top,
+            src_width=out_w,
+            src_height=out_h,
+        )
 else:
     # Nothing set by hand, so take off whatever Pad or Modulus put on above,
     # rescaled if the clip was resized in between. The props only exist when
@@ -4157,7 +4471,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from CPreview import CPreview
 
-clip = CPreview(clip, CL=10, CR=10, CT=10, CB=10, Frame=False, Time=False, Type=1)
+clip = CPreview(clip, CL={{cl}}, CR={{cr}}, CT={{ct}}, CB={{cb}}, Frame={{frame}}, Time={{time}}, Type={{preview_type}})
 ```
 
 </details>
@@ -4172,8 +4486,8 @@ Pads or crops a clip so width and height are multiples of the given modulus. Use
 ```python
 # Full Docs: https://github.com/pifroggi/vs_tiletools?tab=readme-ov-file#mod
 
-modulus = 64       # Makes the resolution a multiple of this.
-mode    = "mirror" # Modes to pad to the next upper multiple via can be mirror, wrap, repeat, fillmargins, fixborders, telea, ns, fsr, black, a custom color in 8-bit scale [128, 128, 128]. Or discard to crop to the next lower multiple.
+modulus = {{modulus}}       # Makes the resolution a multiple of this.
+mode    = {{mode}} # Modes to pad to the next upper multiple via can be mirror, wrap, repeat, fillmargins, fixborders, telea, ns, fsr, black, a custom color in 8-bit scale [128, 128, 128]. Or discard to crop to the next lower multiple.
 
 import vs_tiletools
 clip = vs_tiletools.mod(clip, modulus=modulus, mode=mode)
@@ -4192,11 +4506,11 @@ Pads a clip with various padding modes.
 # Full Docs: https://github.com/pifroggi/vs_tiletools?tab=readme-ov-file#pad
 
 # Set pad amounts here:
-left   = 0
-right  = 0
-top    = 0
-bottom = 0
-mode   = "mirror" # Modes can be mirror, wrap, repeat, fillmargins, fixborders, telea, ns, fsr, black, or a custom color in 8-bit scale [128, 128, 128].
+left   = {{left}}
+right  = {{right}}
+top    = {{top}}
+bottom = {{bottom}}
+mode   = {{mode}} # Modes can be mirror, wrap, repeat, fillmargins, fixborders, telea, ns, fsr, black, or a custom color in 8-bit scale [128, 128, 128].
 
 
 import vs_tiletools
@@ -4222,7 +4536,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from nnedi3_resample import nnedi3_resample
 
-clip = nnedi3_resample(clip, target_width=1920, target_height=1080)
+clip = nnedi3_resample(clip, target_width={{target_width}}, target_height={{target_height}})
 ```
 
 </details>
@@ -4285,7 +4599,7 @@ def _nnedi3_rpow2(clip, rfactor=2, width=None, height=None, correct_shift=True, 
     return last
 
 
-clip = _nnedi3_rpow2(clip, rfactor=2, correct_shift=True, kernel="spline36")
+clip = _nnedi3_rpow2(clip, rfactor={{rfactor}}, correct_shift={{correct_shift}}, kernel={{kernel}})
 ```
 
 </details>
@@ -4302,7 +4616,7 @@ Resizes the clip to new dimensions via a scale factor.
 # Kernerls: point, bilinear, bicubic, lanczos, spline16, spline36, spline64
 
 import basic_resize
-clip = basic_resize.scale(clip, scale=1.0, kernel="bilinear")
+clip = basic_resize.scale(clip, scale={{scale}}, kernel={{kernel}})
 ```
 
 </details>
@@ -4320,15 +4634,15 @@ Resize example for advanced users.
 
 clip = core.resize.Bicubic(
     clip=clip,
-    width=720,
-    height=480,
-    filter_param_a=0.0,
-    filter_param_b=0.5,
-    resample_filter_uv="bilinear",
-    filter_param_a_uv=0.0,
-    filter_param_b_uv=0.5,
-    src_left=0.0,
-    src_top=0.0,
+    width={{width}},
+    height={{height}},
+    filter_param_a={{filter_param_a}},
+    filter_param_b={{filter_param_b}},
+    resample_filter_uv={{resample_filter_uv}},
+    filter_param_a_uv={{filter_param_a_uv}},
+    filter_param_b_uv={{filter_param_b_uv}},
+    src_left={{src_left}},
+    src_top={{src_top}},
     src_width=clip.width,
     src_height=clip.height,
 )
@@ -4348,7 +4662,7 @@ Resizes the clip to new dimensions by providing them directly.
 # Kernels: point, bilinear, bicubic, lanczos, spline16, spline36, spline64
 
 import basic_resize
-clip = basic_resize.pixel(clip, width=720, height=480, kernel="bilinear")
+clip = basic_resize.pixel(clip, width={{width}}, height={{height}}, kernel={{kernel}})
 ```
 
 </details>
@@ -4369,7 +4683,7 @@ Spatial and temporal dot crawl reducer most effective in static or low motion sc
 
 format8 = core.query_video_format(vs.YUV, vs.INTEGER, 8, clip.format.subsampling_w, clip.format.subsampling_h)
 clip_new = core.resize.Point(clip, format=format8.id)
-clip_new = core.vszip.Checkmate(clip_new, thr=12, tmax=12, tthr2=0)
+clip_new = core.vszip.Checkmate(clip_new, thr={{thr}}, tmax={{tmax}}, tthr2={{tthr2}})
 clip = core.resize.Point(clip_new, format=clip.format.id)
 ```
 
@@ -4409,11 +4723,11 @@ import vsdehalo
 
 clip = vsdehalo.fine_dehalo(
     clip,
-    blur=1.4,       lowsens=50.0,     highsens=50.0,
-    ss=1.5,         darkstr=0.0,      brightstr=1.0,
-    rx=2,           ry=None,
+    blur={{blur}},       lowsens={{lowsens}},     highsens={{highsens}},
+    ss={{ss}},         darkstr={{darkstr}},      brightstr={{brightstr}},
+    rx={{rx}},           ry=(None if {{ry}} <= 0 else {{ry}}),
     thmi=80,        thma=128,         thlimi=50,        thlima=100,
-    exclude=True,   edgeproc=0.0,     contra=0.0,
+    exclude={{exclude}},   edgeproc={{edgeproc}},     contra={{contra}},
     pre_ss=1,       planes=0,         attach_masks=False,
 )
 ```
@@ -4455,11 +4769,11 @@ Adds Temporal Coherence to Single Image AI Upscaling Models. More accurate and f
 ```python
 # Full Docs: https://github.com/pifroggi/vs_temporalfix#temporalfix-ai-model
 
-strength    = 2.0   # Suppression strength from 0.0-3.0. Higher is more aggressive, but may oversmooth.
-exclude     = None  # Optionally exclude frame ranges, e.g. "[10 20] [600 900]"
+strength    = {{strength}}   # Suppression strength from 0.0-3.0. Higher is more aggressive, but may oversmooth.
+exclude     = {{exclude}} or None  # Optionally exclude frame ranges, e.g. "[10 20] [600 900]"
 backend     = "auto"  # "cpu", "cuda", "tensorrt", or "auto" to use Vapourkit's global setting.
-tiles       = 1     # More tiles reduces VRAM usage, but slower. Only useful on low-end hardware.
-num_streams = 1     # Parallel TensorRT streams.
+tiles       = {{tiles}}     # More tiles reduces VRAM usage, but slower. Only useful on low-end hardware.
+num_streams = {{num_streams}}     # Parallel TensorRT streams.
 
 
 import vs_temporalfix
@@ -4483,11 +4797,11 @@ Adds Temporal Coherence to Single Image AI Upscaling Models. This is the older c
 # Full Docs: https://github.com/pifroggi/vs_temporalfix#temporalfix-classic
 # Increase strength if the effect is not strong enough. Check the docs for a full explanation.
 
-strength = 500    # Suppression strength. Higher is more aggressive, but may oversmooth or ghost.
-tr       = 6      # Number of frames to average over.
-denoise  = False  # Removes grain and low frequency noise/flicker left over by the main processing step. Only enable if these issues actually exist!
-exclude  = None   # Optionally exclude frame ranges, e.g. "[10 20] [600 900]"
-debug    = False  # Shows areas that will not be fixed in pink.
+strength = {{strength}}    # Suppression strength. Higher is more aggressive, but may oversmooth or ghost.
+tr       = {{tr}}      # Number of frames to average over.
+denoise  = {{denoise}}  # Removes grain and low frequency noise/flicker left over by the main processing step. Only enable if these issues actually exist!
+exclude  = {{exclude}} or None   # Optionally exclude frame ranges, e.g. "[10 20] [600 900]"
+debug    = {{debug}}  # Shows areas that will not be fixed in pink.
 
 
 import vs_temporalfix
@@ -4506,12 +4820,12 @@ Removes distortions, turbulance, heat haze, or similar. TensorRT is faster, but 
 ```python
 # Full Docs: https://github.com/pifroggi/vs_undistort?tab=readme-ov-file#usage
 
-temp_window    = 10  # Larger means better temporal averaging, but higher VRAM usage.
-window_overlap = 0   # Overlap between temporal windows. Smooths the seam between them, at a cost in speed.
-interpolation  = "bicubic"  # "bicubic" is sharper, "bilinear" is softer.
+temp_window    = {{temp_window}}  # Larger means better temporal averaging, but higher VRAM usage.
+window_overlap = {{window_overlap}}   # Overlap between temporal windows. Smooths the seam between them, at a cost in speed.
+interpolation  = {{interpolation}}  # "bicubic" is sharper, "bilinear" is softer.
 backend        = "auto"  # "cpu", "cuda", "tensorrt", or "auto" to use Vapourkit's global setting.
-tiles          = 1   # More tiles reduces VRAM usage, but worsens spatial averaging.
-overlap        = 8   # Tile overlap. Increase if seams between tiles are noticable.
+tiles          = {{tiles}}   # More tiles reduces VRAM usage, but worsens spatial averaging.
+overlap        = {{overlap}}   # Tile overlap. Increase if seams between tiles are noticable.
 
 
 from vs_undistort import vs_undistort
@@ -4534,10 +4848,10 @@ Removes distortions, turbulence, heat haze, or similar. Uses CUDA with TensorRT 
 ```python
 # Full Docs: https://github.com/pifroggi/vs_undistort?tab=readme-ov-file#pytorch-backend
 
-temp_window   = 10
-tiles         = 1
-overlap       = 8
-interpolation = "bilinear"
+temp_window   = {{temp_window}}
+tiles         = {{tiles}}
+overlap       = {{overlap}}
+interpolation = {{interpolation}}
 backend       = "auto"  # "cpu", "cuda", or "auto" to use Vapourkit's global setting.
 
 
@@ -4561,11 +4875,11 @@ Removes distortions, turbulance, heat haze, or similar. TensorRT is faster, but 
 ```python
 # Full Docs: https://github.com/pifroggi/vs_undistort?tab=readme-ov-file#tensorrt-backend
 
-temp_window    = 10
-window_overlap = 0   # Overlap between temporal windows. Smooths the seam between them, at a cost in speed.
-tiles          = 1
-overlap        = 8
-interpolation  = "bicubic"
+temp_window    = {{temp_window}}
+window_overlap = {{window_overlap}}   # Overlap between temporal windows. Smooths the seam between them, at a cost in speed.
+tiles          = {{tiles}}
+overlap        = {{overlap}}
+interpolation  = {{interpolation}}
 engine_folder  = None  # Optional TensorRT engine-cache folder.
 backend        = "auto"  # "cpu", "cuda", "tensorrt", or "auto" to use Vapourkit's global setting.
 
@@ -4593,7 +4907,7 @@ Contrast Adaptive Sharpening Filter.
 ```python
 # Full Docs: https://github.com/HomeOfVapourSynthEvolution/VapourSynth-CAS
 
-clip = core.cas.CAS(clip, sharpness=0.5, planes=0)
+clip = core.cas.CAS(clip, sharpness={{sharpness}}, planes=([0, 1, 2] if {{all_planes}} else 0))
 ```
 
 </details>
@@ -4635,8 +4949,8 @@ Sharpens by selectively darkening lines while protecting dark areas
 from vsrgtools import fast_line_darken
 
 # Sharpen by darkening lines
-strength = 48  # Line darkening amount
-protection = 5  # Protect darkest lines
+strength = {{strength}}  # Line darkening amount
+protection = {{protection}}  # Protect darkest lines
 clip = fast_line_darken(clip, strength=strength, protection=protection)
 ```
 
@@ -4655,8 +4969,8 @@ Applies FineSharp - fast realtime sharpening optimized for 1080p
 from vsrgtools import fine_sharp
 
 # Apply FineSharp - realtime sharpening for high quality sources
-mode = 0  # 0 or 1, weakest to strongest
-sstr = 2.0  # Sharpening strength
+mode = {{mode}}  # 0 or 1, weakest to strongest
+sstr = {{sstr}}  # Sharpening strength
 clip = fine_sharp(clip, mode=mode, sstr=sstr)
 ```
 
@@ -4676,7 +4990,7 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from sharpen import LSFmod
 
-clip = LSFmod(clip, strength=100, Smode=2, Lmode=1, edgemode=1, overshoot=1, undershoot=1)
+clip = LSFmod(clip, strength={{strength}}, Smode={{smode}}, Lmode={{lmode}}, edgemode={{edgemode}}, overshoot={{overshoot}}, undershoot={{undershoot}})
 ```
 
 </details>
@@ -4694,7 +5008,7 @@ Applies SBR sharpening - high-pass filter with re-blurred difference subtraction
 from vsrgtools import sbr
 
 # Apply SBR (Subtract Blurred, then Re-blur) sharpening
-radius = 1
+radius = {{radius}}
 clip = sbr(clip, radius=radius)
 ```
 
@@ -4713,7 +5027,7 @@ Applies classic unsharp mask sharpening with adjustable strength
 from vsrgtools import unsharpen
 
 # Apply unsharp mask sharpening
-strength = 1.0
+strength = {{strength}}
 clip = unsharpen(clip, strength=strength)
 ```
 
@@ -4734,8 +5048,8 @@ Aggressive edge-based sharpening using warp algorithm
 
 from vsrgtools import awarpsharp
 
-blur = 2  # Pre-blur amount (0-3)
-warp_depth = 16  # Warp depth (strength)
+blur = {{blur}}  # Pre-blur amount (0-3)
+warp_depth = {{warp_depth}}  # Warp depth (strength)
 
 clip = awarpsharp(clip, blur=blur, depth_h=warp_depth, depth_v=warp_depth)
 ```
@@ -4764,9 +5078,9 @@ import sys
 sys.path.insert(0, r'hybrid_filters')
 from stabilize import AverageFrames
 
-dxmax = 4
-dymax = 4
-mirror = 0
+dxmax = {{dxmax}}
+dymax = {{dymax}}
+mirror = {{mirror}}
 
 temp = AverageFrames(clip, weights=[1] * 15, scenechange=25 / 255)
 if hasattr(core, 'zsmooth'):
@@ -4790,12 +5104,12 @@ Removes distortions, turbulance, heat haze, or similar. TensorRT is faster, but 
 ```python
 # Full Docs: https://github.com/pifroggi/vs_undistort?tab=readme-ov-file#usage
 
-temp_window    = 10  # Larger means better temporal averaging, but higher VRAM usage.
-window_overlap = 0   # Overlap between temporal windows. Smooths the seam between them, at a cost in speed.
-interpolation  = "bicubic"  # "bicubic" is sharper, "bilinear" is softer.
+temp_window    = {{temp_window}}  # Larger means better temporal averaging, but higher VRAM usage.
+window_overlap = {{window_overlap}}   # Overlap between temporal windows. Smooths the seam between them, at a cost in speed.
+interpolation  = {{interpolation}}  # "bicubic" is sharper, "bilinear" is softer.
 backend        = "auto"  # "cpu", "cuda", "tensorrt", or "auto" to use Vapourkit's global setting.
-tiles          = 1   # More tiles reduces VRAM usage, but worsens spatial averaging.
-overlap        = 8   # Tile overlap. Increase if seams between tiles are noticable.
+tiles          = {{tiles}}   # More tiles reduces VRAM usage, but worsens spatial averaging.
+overlap        = {{overlap}}   # Tile overlap. Increase if seams between tiles are noticable.
 
 
 from vs_undistort import vs_undistort
@@ -4818,10 +5132,10 @@ Removes distortions, turbulence, heat haze, or similar. Uses CUDA with TensorRT 
 ```python
 # Full Docs: https://github.com/pifroggi/vs_undistort?tab=readme-ov-file#pytorch-backend
 
-temp_window   = 10
-tiles         = 1
-overlap       = 8
-interpolation = "bilinear"
+temp_window   = {{temp_window}}
+tiles         = {{tiles}}
+overlap       = {{overlap}}
+interpolation = {{interpolation}}
 backend       = "auto"  # "cpu", "cuda", or "auto" to use Vapourkit's global setting.
 
 
@@ -4845,11 +5159,11 @@ Removes distortions, turbulance, heat haze, or similar. TensorRT is faster, but 
 ```python
 # Full Docs: https://github.com/pifroggi/vs_undistort?tab=readme-ov-file#tensorrt-backend
 
-temp_window    = 10
-window_overlap = 0   # Overlap between temporal windows. Smooths the seam between them, at a cost in speed.
-tiles          = 1
-overlap        = 8
-interpolation  = "bicubic"
+temp_window    = {{temp_window}}
+window_overlap = {{window_overlap}}   # Overlap between temporal windows. Smooths the seam between them, at a cost in speed.
+tiles          = {{tiles}}
+overlap        = {{overlap}}
+interpolation  = {{interpolation}}
 engine_folder  = None  # Optional TensorRT engine-cache folder.
 backend        = "auto"  # "cpu", "cuda", "tensorrt", or "auto" to use Vapourkit's global setting.
 
@@ -4878,8 +5192,8 @@ Inverse telecine for film on DVD: rebuilds the original 23.976 frames losslessly
 # Inverse telecine back to film, with Deep Deinterlace only where it fails.
 # Full Docs: https://github.com/vapoursynth/vivtc
 
-tff          = True    # Field order: True is top field first.
-deinterlacer = [1, 1]  # Deep Deinterlace for frames IVTC cannot rebuild: 1 (DDD) or 2 (DeF), luma and chroma.
+tff          = {{tff}}    # Field order: True is top field first.
+deinterlacer = [{{luma_deinterlacer}}, {{chroma_deinterlacer}}]  # Deep Deinterlace for frames IVTC cannot rebuild: 1 (DDD) or 2 (DeF), luma and chroma.
 
 
 import vs_deepdeinterlace
@@ -4916,7 +5230,7 @@ Inverse telecine to convert 30i/60i back to original 24p film. If some frames st
 # Inverse telecine (30i to 24p conversion)
 # Full Docs: https://github.com/vapoursynth/vivtc
 
-order = 1  # Field order (0=bottom first, 1=top first)
+order = {{order}}  # Field order (0=bottom first, 1=top first)
 
 # VFM and VDecimate measure on 8-bit pictures, so they match on an 8-bit
 # copy and output the full-quality clip (clip2): nothing is lost to the
@@ -4963,8 +5277,8 @@ Applies temporal and spatial smoothing to reduce flickering and noise
 from vsrgtools import flux_smooth
 
 # Apply temporal and spatial smoothing
-temporal_threshold = 7
-spatial_threshold = 7
+temporal_threshold = {{temporal_threshold}}
+spatial_threshold = {{spatial_threshold}}
 clip = flux_smooth(clip, temporal_threshold=temporal_threshold, spatial_threshold=spatial_threshold)
 ```
 
@@ -4985,7 +5299,7 @@ Applies temporal median filtering to remove outlier frames/pixels
 from vsrgtools import median_blur
 from vstools import ConvMode
 
-radius = 1  # Temporal radius (frames before/after)
+radius = {{radius}}  # Temporal radius (frames before/after)
 
 clip = median_blur(clip, radius=radius, mode=ConvMode.TEMPORAL)
 ```
@@ -5002,11 +5316,11 @@ Adds Temporal Coherence to Single Image AI Upscaling Models. More accurate and f
 ```python
 # Full Docs: https://github.com/pifroggi/vs_temporalfix#temporalfix-ai-model
 
-strength    = 2.0   # Suppression strength from 0.0-3.0. Higher is more aggressive, but may oversmooth.
-exclude     = None  # Optionally exclude frame ranges, e.g. "[10 20] [600 900]"
+strength    = {{strength}}   # Suppression strength from 0.0-3.0. Higher is more aggressive, but may oversmooth.
+exclude     = {{exclude}} or None  # Optionally exclude frame ranges, e.g. "[10 20] [600 900]"
 backend     = "auto"  # "cpu", "cuda", "tensorrt", or "auto" to use Vapourkit's global setting.
-tiles       = 1     # More tiles reduces VRAM usage, but slower. Only useful on low-end hardware.
-num_streams = 1     # Parallel TensorRT streams.
+tiles       = {{tiles}}     # More tiles reduces VRAM usage, but slower. Only useful on low-end hardware.
+num_streams = {{num_streams}}     # Parallel TensorRT streams.
 
 
 import vs_temporalfix
@@ -5030,11 +5344,11 @@ Adds Temporal Coherence to Single Image AI Upscaling Models. This is the older c
 # Full Docs: https://github.com/pifroggi/vs_temporalfix#temporalfix-classic
 # Increase strength if the effect is not strong enough. Check the docs for a full explanation.
 
-strength = 500    # Suppression strength. Higher is more aggressive, but may oversmooth or ghost.
-tr       = 6      # Number of frames to average over.
-denoise  = False  # Removes grain and low frequency noise/flicker left over by the main processing step. Only enable if these issues actually exist!
-exclude  = None   # Optionally exclude frame ranges, e.g. "[10 20] [600 900]"
-debug    = False  # Shows areas that will not be fixed in pink.
+strength = {{strength}}    # Suppression strength. Higher is more aggressive, but may oversmooth or ghost.
+tr       = {{tr}}      # Number of frames to average over.
+denoise  = {{denoise}}  # Removes grain and low frequency noise/flicker left over by the main processing step. Only enable if these issues actually exist!
+exclude  = {{exclude}} or None   # Optionally exclude frame ranges, e.g. "[10 20] [600 900]"
+debug    = {{debug}}  # Shows areas that will not be fixed in pink.
 
 
 import vs_temporalfix
@@ -5056,10 +5370,10 @@ Splits each frame into tiles of fixed dimensions.
 ```python
 # Full Docs: https://github.com/pifroggi/vs_tiletools?tab=readme-ov-file#tile
 
-width   = 256      # Width of each tile.
-height  = 256      # Height of each tile.
-overlap = 16       # Tile overlap.
-padding = "mirror" # Padding can be mirror, wrap, repeat, fillmargins, fixborders, telea, ns, fsr, black, a custom color in 8-bit scale [128, 128, 128], or discard to remove tiles that are too small.
+width   = {{width}}      # Width of each tile.
+height  = {{height}}      # Height of each tile.
+overlap = {{overlap}}       # Tile overlap.
+padding = {{padding}} # Padding can be mirror, wrap, repeat, fillmargins, fixborders, telea, ns, fsr, black, a custom color in 8-bit scale [128, 128, 128], or discard to remove tiles that are too small.
 
 
 import vs_tiletools
@@ -5078,7 +5392,7 @@ Automatically reassembles a clip tiled with the Tile filter, even if tiles were 
 ```python
 # Full Docs: https://github.com/pifroggi/vs_tiletools?tab=readme-ov-file#untile
 
-fade = True  # If fade is True, the overlap from the Tile filter will be used to feather/blend between the tiles to remove visible seams. If False, it will simply be cropped.
+fade = {{fade}}  # If fade is True, the overlap from the Tile filter will be used to feather/blend between the tiles to remove visible seams. If False, it will simply be cropped.
 
 
 import vs_tiletools
@@ -5170,7 +5484,7 @@ from vskernels import Bicubic
 from vstools import depth
 
 src_depth = clip.format.bits_per_sample
-clip = Bicubic(b=0.0, c=0.5).descale(depth(clip, 32), width=1280, height=720)
+clip = Bicubic(b={{b}}, c={{c}}).descale(depth(clip, 32), width={{width}}, height={{height}})
 clip = depth(clip, src_depth)
 ```
 
@@ -5192,7 +5506,7 @@ from vskernels import Bilinear
 from vstools import depth
 
 src_depth = clip.format.bits_per_sample
-clip = Bilinear().descale(depth(clip, 32), width=1280, height=720)
+clip = Bilinear().descale(depth(clip, 32), width={{width}}, height={{height}})
 clip = depth(clip, src_depth)
 ```
 
@@ -5214,7 +5528,7 @@ from vskernels import Lanczos
 from vstools import depth
 
 src_depth = clip.format.bits_per_sample
-clip = Lanczos(taps=3).descale(depth(clip, 32), width=1280, height=720)
+clip = Lanczos(taps={{taps}}).descale(depth(clip, 32), width={{width}}, height={{height}})
 clip = depth(clip, src_depth)
 ```
 
@@ -5236,7 +5550,7 @@ from vskernels import Spline36
 from vstools import depth
 
 src_depth = clip.format.bits_per_sample
-clip = Spline36().descale(depth(clip, 32), width=1280, height=720)
+clip = Spline36().descale(depth(clip, 32), width={{width}}, height={{height}})
 clip = depth(clip, src_depth)
 ```
 
@@ -5256,19 +5570,58 @@ Generates a blank clip with solid color
 # Generate blank/solid color clip
 # Full Docs: https://www.vapoursynth.com/doc/functions/video/blankclip.html
 
-from vstools import vs, core
+width = {{width}}
+height = {{height}}
+length = {{length}}  # Frames
+colour = {{colour}}  # "#RRGGBB", 8-bit RGB
 
-width = 1920
-height = 1080
-length = 240  # Frames
-color = [16, 128, 128]  # 8-bit YUV values (this is black); scaled to the clip's bit depth below
+# The colour is converted to the clip's own format the way resize converts an
+# RGB picture: by the source's matrix (BT.709 when it names none, or one that
+# resize cannot use on its own) and range (limited for untagged YUV/GRAY,
+# full for RGB), at any bit depth or float. Black is Y=16, U=V=128 at 8-bit
+# limited range, Y=0 on full range, 0 on RGB, and Y=0, U=V=0 on float YUV.
+_hex = str(colour).strip().lstrip("#")
+if len(_hex) == 3:
+    _hex = "".join(c * 2 for c in _hex)
+if len(_hex) != 6:
+    raise ValueError(f"Blank Clip: colour {colour!r} is not #RRGGBB")
+_rgb = [int(_hex[i:i + 2], 16) / 255 for i in (0, 2, 4)]
 
 src = clip
-if src.format.sample_type == vs.INTEGER:
-    color = [c << (src.format.bits_per_sample - 8) for c in color]
-clip = core.std.BlankClip(src, width=width, height=height, length=length, color=color)
+_fmt = src.format
+_family = _fmt.color_family
+_float = _fmt.sample_type == vs.FLOAT
+_props = src[0]
+_base = core.std.BlankClip(src, width=width, height=height, length=1, format=vs.RGBS, color=_rgb, keep=True)
+
+# Reading a frame's properties while the script is built would run the whole
+# chain above this step, so every matrix resize converts with no further
+# properties is built for both ranges, and a FrameEval picks one from the
+# source's first frame.
+_matrices = [None] if _family == vs.RGB else [1, 4, 5, 6, 7, 8, 9]
+_ranges = [True] if _float else [False, True]
+_variants = {}
+for _m in _matrices:
+    for _full in _ranges:
+        _args = {"format": _fmt.id, "range_s": "full" if _full else "limited", "dither_type": "none"}
+        if _m is not None:
+            _args["matrix"] = _m
+        _variants[(_m, _full)] = core.resize.Point(_base, **_args)
+
+def _pick(n, f):
+    tagged = f.props["_Range"] if "_Range" in f.props else f.props.get("_ColorRange")
+    full = _float or (_family == vs.RGB if tagged is None else int(tagged) == int(vs.RANGE_FULL))
+    matrix = None
+    if _family != vs.RGB:
+        matrix = int(f.props.get("_Matrix", 1))
+        if matrix not in _matrices:
+            matrix = 1
+    return _variants[(matrix, full)]
+
+_default = _variants[(_matrices[0], _float or _family == vs.RGB)]
+clip = core.std.FrameEval(_default, _pick, prop_src=_props, clip_src=list(_variants.values())) * length
 # BlankClip frames carry no colour properties; copy the source's so the output conversion knows its matrix
-clip = core.std.CopyFrameProps(clip, src[0] * length)
+clip = core.std.CopyFrameProps(clip, _props * length)
 ```
 
 </details>
@@ -5286,7 +5639,7 @@ Blends two clips together with adjustable weight
 
 clip_a = clip
 clip_b = clip  # Replace with your second clip
-weight = 0.5  # 0.0 = all clip_a, 1.0 = all clip_b
+weight = {{weight}}  # 0.0 = all clip_a, 1.0 = all clip_b
 
 clip = core.std.Merge(clip_a, clip_b, weight=weight)
 ```
@@ -5308,10 +5661,51 @@ from vstools import vs, core
 
 # Example: Edge detection kernel
 matrix = [1, 1, 1, 1, -8, 1, 1, 1, 1]
-divisor = 1
-bias = 128
+divisor = {{divisor}}
+offset = {{offset}}  # 0-255 scale (128 is mid-grey), converted to the clip's scale below
 
-clip = core.std.Convolution(clip, matrix=matrix, divisor=divisor, bias=bias)
+# 0-255 values are brought to the clip's own scale the way VapourSynth's
+# resize converts 8-bit samples: limited range is a shift (16 -> 4096 and
+# 235 -> 60160 at 16-bit), full range scales by peak/255 (16 -> 4112), with
+# chroma around neutral, and float is 0-1. The range is each frame's _Range
+# property, or limited for YUV/GRAY and full for RGB when it is not tagged,
+# as resize assumes.
+import math as _math
+
+def _vk_from_8bit(value, fmt, full, chroma=False):
+    if fmt.sample_type == vs.FLOAT:
+        return (value - 128) / 255 if chroma else value / 255
+    bits = fmt.bits_per_sample
+    if not full:
+        return value * (1 << (bits - 8))
+    peak = (1 << bits) - 1
+    if chroma:
+        return _math.floor((value - 128) * peak / 255 + (1 << (bits - 1)) + 0.5)
+    return _math.floor(value * peak / 255 + 0.5)
+
+def _vk_by_range(src, build):
+    # build(full) makes the clip for one range; each frame gets the one for its range.
+    if src.format.sample_type == vs.FLOAT:
+        return build(True)
+    limited, full = build(False), build(True)
+    untagged_full = src.format.color_family == vs.RGB
+    def _pick(n, f):
+        tagged = f.props.get("_Range", f.props.get("_ColorRange"))
+        is_full = untagged_full if tagged is None else int(tagged) == int(vs.RANGE_FULL)
+        return full if is_full else limited
+    return core.std.FrameEval(limited, _pick, prop_src=src, clip_src=[limited, full])
+
+_fmt = clip.format
+_src = clip
+
+def _convolve(full):
+    if _fmt.color_family != vs.YUV:
+        return core.std.Convolution(_src, matrix=matrix, divisor=divisor, bias=_vk_from_8bit(offset, _fmt, full))
+    # Full-range chroma is centred differently from luma, so U/V get their own bias.
+    luma = core.std.Convolution(_src, matrix=matrix, divisor=divisor, bias=_vk_from_8bit(offset, _fmt, full), planes=[0])
+    return core.std.Convolution(luma, matrix=matrix, divisor=divisor, bias=_vk_from_8bit(offset, _fmt, full, chroma=True), planes=[1, 2])
+
+clip = _vk_by_range(_src, _convolve)
 ```
 
 </details>
@@ -5351,7 +5745,7 @@ Applies custom mathematical expressions to pixel values
 # Full Docs: https://www.vapoursynth.com/doc/functions/video/expr.html
 
 # Example: increase brightness by 10%
-expr = "x 1.1 *"
+expr = {{expr}}
 
 clip = core.std.Expr(clip, expr=[expr])
 ```
@@ -5369,7 +5763,7 @@ Loops the clip a specified number of times
 # Loop a clip N times
 # Full Docs: https://www.vapoursynth.com/doc/functions/video/loop.html
 
-times = 2  # Number of times to loop
+times = {{times}}  # Number of times to loop
 
 clip = core.std.Loop(clip, times=times)
 ```
@@ -5400,8 +5794,8 @@ Loads an image and converts it to a clip.
 # Full Docs: https://github.com/dnjulek/vapoursynth-zip/wiki/ImageRead
 # Length is how long the image clip should be in frames.
 
-image_path = r"path\to\image.png"
-length     = 100
+image_path = {{image_path}}
+length     = {{length}}
 
 image = core.vszip.ImageRead(path=image_path)
 image = core.resize.Bilinear(image, format=vs.YUV444P16, primaries_in_s="709", transfer_in_s="srgb", matrix_s="709", primaries_s="709", transfer_s="709")
@@ -5439,7 +5833,7 @@ Detects scene changes and adds _SceneChangePrev and _SceneChangeNext frame prope
 from vstools import sc_detect
 
 # Detect scene changes and add frame properties
-threshold = 0.1  # Higher = less sensitive
+threshold = {{threshold}}  # Higher = less sensitive
 clip = sc_detect(clip, threshold=threshold)
 ```
 
@@ -5459,7 +5853,7 @@ Sets frame properties (metadata) on clip
 from vstools import vs, core
 
 # Example: Mark as progressive
-clip = core.std.SetFrameProp(clip, prop="_FieldBased", intval=0)
+clip = core.std.SetFrameProp(clip, prop={{prop}}, intval={{intval}})
 ```
 
 </details>
@@ -5477,7 +5871,7 @@ Shifts clip forward or backward by N frames for temporal operations
 from vstools import shift_clip
 
 # Shift clip forward or backward by N frames
-offset = 1  # Positive = forward, negative = backward
+offset = {{offset}}  # Positive = forward, negative = backward
 clip = shift_clip(clip, offset=offset)
 ```
 
@@ -5544,8 +5938,8 @@ Trims clip to keep only specified frame range.
 ```python
 # Full Docs: https://www.vapoursynth.com/doc/functions/video/trim.html
 
-first = 0     # First frame to keep
-last  = 1000  # Last frame to keep
+first = {{first}}     # First frame to keep
+last  = {{last}}  # Last frame to keep
 
 
 clip = core.std.Trim(clip, first=first, last=last)
@@ -5563,8 +5957,8 @@ Trims clip to keep only specified frame range.
 ```python
 # Full Docs: https://www.vapoursynth.com/doc/functions/video/trim.html
 
-first  = 0     # First frame to keep.
-length = 1000  # Length of clip after trimming.
+first  = {{first}}     # First frame to keep.
+length = {{length}}  # Length of clip after trimming.
 
 
 clip = core.std.Trim(clip, first=first, length=length)
@@ -5585,8 +5979,8 @@ Trims clip to keep only specified frame range
 
 from vstools import vs, core
 
-first_frame = 0  # First frame to keep
-last_frame = 1000  # Last frame to keep
+first_frame = {{first_frame}}  # First frame to keep
+last_frame = {{last_frame}}  # Last frame to keep
 
 clip = core.std.Trim(clip, first=first_frame, last=last_frame)
 ```
