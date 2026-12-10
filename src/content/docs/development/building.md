@@ -5,9 +5,9 @@ description: Build Vapourkit locally from the GitHub repository.
 
 ## Prerequisites
 
-- Node.js **20+** and npm
+- Node.js and npm (CI builds with Node.js 24)
 - A checkout of the Vapourkit repository
-- For Linux builds: an x86_64 glibc-based host with Python 3.12 or 3.13, `venv`/`ensurepip`, `ffmpeg`, `ffprobe`, and a working Vulkan runtime and GPU driver
+- For Linux builds: an x86_64 glibc-based host with a working Vulkan runtime and GPU driver, plus a C++20 compiler, Meson, and Ninja to build the Linux API 3 bridge (Debian/Ubuntu: `apt install meson ninja-build g++`; Arch: `pacman -S meson ninja gcc`)
 
 ## Setup
 
@@ -29,11 +29,15 @@ npm run build:7z
 
 # Build the Linux x86_64 AppImage (run this on Linux)
 npm run build:linux
+
+# Run the unit tests
+npm test
+npm run test:electron
 ```
 
 Build artifacts are written to `release/`.
 
-The Linux AppImage bundles the Electron application, but first-run setup uses the host's Python, FFmpeg, and Vulkan driver. If FUSE is unavailable, smoke-test the result with:
+The Linux AppImage bundles the Electron application. First-run setup downloads its own Python and FFmpeg, and uses the host's Vulkan driver. `npm run build:linux` builds the API 3 bridge first; without it the app still runs, but Linux removes API 3 plugins instead of bridging them. If FUSE is unavailable, smoke-test the result with:
 
 ```bash
 chmod +x release/Vapourkit-*.AppImage
