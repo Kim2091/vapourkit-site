@@ -7,17 +7,19 @@ description: The simple three-step workflow for using Vapourkit.
 
 ## The basic workflow
 
-1. **Load a video.** Drop a file into the Source panel or browse for one.
-2. **Choose what to do.** Select an AI model, add a filter, or combine both.
-3. **Process the video.** Choose an output location and click **Start processing**.
+1. **Load a video.** Drop a file into the **Source** panel or browse for one.
+2. **Choose what to do.** Add an AI model, a filter, or both.
+3. **Process the video.** Choose where to save it and click **Start processing**.
 
-That is all you need for a first result. The rest of Vapourkit helps you adjust, repeat, or automate this workflow.
+That is all you need for a first result. The rest of Vapourkit helps you adjust, repeat, or automate this workflow: save your setups as profiles, cut a video into clips that each get their own steps, or queue many videos at once.
 
 ## Choose your next step
 
 - [Install Vapourkit](/installation) if you have not set it up yet.
 - [Process Your First Video](/first-upscale) for the full three-step walkthrough.
 - [Process Multiple Videos](/guides/batch-processing) if you have a queue of files.
+- [Save & Reuse Settings](/guides/templates-workflows) to switch between setups such as "Fast" and "Max quality".
+- [Cut and Edit with Tracks](/guides/tracks) to process parts of a video differently, or pick audio and subtitle tracks.
 - [Add Filters](/guides/custom-filters) when you want more control over the result.
 - [Use Your Own Model](/models/custom-onnx) if you have an ONNX model to import.
 

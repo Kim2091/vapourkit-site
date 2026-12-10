@@ -40,7 +40,9 @@ export default defineConfig({
           label: 'Workflows',
           items: [
             { label: 'Process Multiple Videos', slug: 'guides/batch-processing' },
-            { label: 'Save & Reuse Workflows', slug: 'guides/templates-workflows' },
+            { label: 'Save & Reuse Settings', slug: 'guides/templates-workflows' },
+            { label: 'Cut and Edit with Tracks', slug: 'guides/tracks' },
+            { label: 'Output, Encoding & Speed', slug: 'guides/basic-usage' },
           ],
         },
         {
