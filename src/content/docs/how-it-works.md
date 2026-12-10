@@ -7,7 +7,7 @@ The mental model behind Vapourkit, end to end. Read this after [Process Your Fir
 
 ## VapourSynth
 
-[VapourSynth](https://www.vapoursynth.com/) **R82** is the Python-based frame server and video processing framework behind Vapourkit. Every operation Vapourkit performs - decoding, filtering, AI upscaling (`vs-mlrt` 17.1.1), format conversion - is expressed in a VapourSynth graph and driven by a Python script (`.vpy`). On Windows, legacy API 3 plugins are automatically wrapped via Vapourkit's built-in API 3 compatibility bridge, and 64-bit C++ AviSynth plugins run via `core.avs`.
+[VapourSynth](https://www.vapoursynth.com/) **R82** is the Python-based frame server and video processing framework behind Vapourkit. Every operation Vapourkit performs - decoding, filtering, AI upscaling (`vs-mlrt` 17.1.1), format conversion - is expressed in a VapourSynth graph and driven by a Python script (`.vpy`). Legacy API 3 plugins are automatically wrapped by Vapourkit's built-in API 3 compatibility bridge, and on Windows 64-bit C++ AviSynth plugins run via `core.avs`.
 
 Vapourkit composes that script for you. When you press **Start processing**, the app creates a temporary `.vpy` file from its processing template and hands it to the installed VapourSynth runtime. The UI is a frontend over that script.
 
@@ -16,28 +16,37 @@ Vapourkit composes that script for you. When you press **Start processing**, the
 Each run is a single ordered chain:
 
 ```
-input video -> colorimetry setup -> filter 1 -> filter 2 -> ... -> encode -> output
+input video -> colorimetry setup -> filter 1 -> filter 2 -> ... -> burned-in subtitles -> encode -> output
 ```
 
 - **Source decoding** uses BestSource on the input file.
 - **Colorimetry** is applied before the filter chain according to the output settings.
-- **The AI model is a filter.** It can run before or after other filters, in whatever order you set in the filter panel. You can also disable the model and run a filter-only pipeline.
+- **The AI model is a filter.** It can run before or after other filters, in whatever order you set in the filter panel. You can also disable the model and run a filter-only pipeline. Two models in a row pass the picture between them in RGB, without a round trip through YUV.
+- **Burned-in subtitles** are drawn on the finished frame, after every step, so they stay sharp.
+- **Edited timelines.** With the [track editor](/guides/tracks), each clip runs either the shared Default chain or its own Custom chain, and the clips are joined before encoding.
 - **Encoding** happens after the chain completes; the final clip is converted to the selected format and written to the chosen container. See [File Formats](/reference/file-formats).
 
 ## Backends by operating system
 
-Vapourkit supports three inference backends. The backend picker only shows options supported by the current platform.
+Vapourkit supports four inference backends. The backend picker only shows options supported by the current platform and GPU.
 
-| Platform | Available backends | Default |
-| --- | --- | --- |
-| Windows | TensorRT, DirectML, NCNN Vulkan | TensorRT |
-| Linux | NCNN Vulkan; TensorRT on NVIDIA with a compatible CUDA/TensorRT stack | NCNN Vulkan |
+| Platform | GPU | Available backends | Default |
+| --- | --- | --- | --- |
+| Windows | NVIDIA | TensorRT, DirectML, NCNN Vulkan | TensorRT |
+| Windows | AMD | DirectML, NCNN Vulkan, MIGraphX | DirectML |
+| Windows | Intel and others | DirectML, NCNN Vulkan | DirectML |
+| Linux | NVIDIA | TensorRT, NCNN Vulkan | TensorRT |
+| Linux | AMD | NCNN Vulkan, MIGraphX | NCNN Vulkan |
+| Linux | Intel and others | NCNN Vulkan | NCNN Vulkan |
 
 DirectML is Windows-only.
 
-- **TensorRT (TRT)** is NVIDIA's optimizing inference runtime. Models are compiled into `.engine` files targeted to the GPU. The first build can take several minutes, but inference is usually fastest afterward. TensorRT is available on Windows and Linux, but Linux requires a compatible NVIDIA CUDA/TensorRT installation.
+- **TensorRT (TRT)** is NVIDIA's optimizing inference runtime. Models are compiled into `.engine` files targeted to the GPU. The first build can take several minutes, but inference is usually fastest afterward. An engine covers a range of resolutions by default, so one build serves every video inside that range; a video outside it names the range and asks for a rebuild. A fixed single-resolution engine is still an option in the build dialog. TensorRT is available on Windows and Linux.
 - **DirectML (DML)** is a Windows-native ONNX Runtime backend. It runs ONNX models directly on AMD, Intel, and NVIDIA GPUs with DirectX 12 support, without an engine build step.
-- **NCNN Vulkan** runs ONNX models directly through Vulkan. It is available on Windows and Linux and requires a working Vulkan loader and GPU driver. It is the Linux default and provides the cross-vendor Linux path.
+- **NCNN Vulkan** runs ONNX models directly through Vulkan. It is available on Windows and Linux and requires a working Vulkan loader and GPU driver. It is the Linux default on AMD, Intel, and other GPUs.
+- **MIGraphX** is AMD's inference runtime. On Windows it needs an RX 6800-class (gfx1030) or RDNA3-or-newer GPU; on Linux it needs ROCm with MIGraphX installed on the system. The first render at a new resolution compiles the model for that size, and later renders reuse it. Models with a 5-D input (some multi-frame video models) are not supported.
+
+On a computer with more than one GPU, **Settings → Engine & GPU → GPU Device** picks the GPU that every backend uses. See [Output, Encoding & Speed](/guides/basic-usage#choose-an-inference-backend-and-gpu).
 
 ## Models: VSR vs image-based
 
@@ -54,19 +63,20 @@ A filter in Vapourkit is a small piece of VapourSynth Python with a simple contr
 
 ```python
 # CAS Sharpen.vkfilter
-clip = core.cas.CAS(clip, sharpness=0.5, planes=0)
+clip = core.cas.CAS(clip, sharpness={{sharpness}}, planes=([0, 1, 2] if {{all_planes}} else 0))
 ```
 
-Filters are persisted as [`.vkfilter`](/reference/file-formats) files - TOML wrappers with a name, category, description, and code block. You can mix filters freely, reorder them, or [write your own](/filters/writing).
+Filters are persisted as [`.vkfilter`](/reference/file-formats) files - TOML wrappers with a name, category, description, code block, and optional settings. A setting such as `{{sharpness}}` in the code becomes a slider, dropdown, or checkbox in the app. You can mix filters freely, reorder them, or [write your own](/filters/writing).
 
-## Templates vs workflows
+## Templates, profiles, and workflows
 
-Two save formats serve different scopes:
+Three save formats serve different scopes:
 
 - **Filter templates (`.vkfilter`)** - one filter saved for reuse.
-- **Workflows (`.vkworkflow`)** - the complete pipeline, including enabled filters, the selected model, output settings, and segment selection.
+- **Profiles** - the chain and output settings, switched from the title bar. Kept in `profiles.json` and shared as `.vkprofile` files.
+- **Workflows (`.vkworkflow`)** - the complete pipeline, including enabled filters, the selected model, output settings, the trim, and track choices.
 
-See [Save & Reuse Workflows](/guides/templates-workflows) for the current Open, Import, and Export flow.
+See [Save & Reuse Settings](/guides/templates-workflows) for how to use each one.
 
 ## Single video vs queue
 
@@ -78,6 +88,6 @@ Both flows build and run the same kind of pipeline. The difference is when the c
 ## Next
 
 - [Add Filters](/guides/custom-filters) - change the processing result
-- [Save & Reuse Workflows](/guides/templates-workflows) - repeat a setup
+- [Save & Reuse Settings](/guides/templates-workflows) - repeat a setup
 - [Process Multiple Videos](/guides/batch-processing) - use the queue
 - [Filter Reference](/filters/reference) - every bundled filter

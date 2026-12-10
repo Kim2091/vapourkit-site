@@ -29,17 +29,30 @@ Frame-by-frame models. They work on video but may show shimmer or flicker on fin
 
 The model picker shows the full model name, scale, precision, and display tag where available.
 
+## More models from the catalog
+
+**Settings → Models** lists more models made for this release, such as AnimeJaNai HD V3.1 Balanced and Performance. Turn on **Show experimental models** to also see models still being checked on different GPUs.
+
+Before anything is downloaded, Vapourkit shows the model's creator, source, linked licence, download size, and file hashes, and asks you to accept. Downloads are checked against those hashes. Installing a model keeps your existing models and saved workflows. The catalog only installs models; it never replaces FFmpeg, Python, filters, or other parts of Vapourkit.
+
 ## Backend compatibility
 
 The included ONNX models can be used with the backend available for your platform:
 
 | Backend | Platform | Model behavior |
 | --- | --- | --- |
-| TensorRT | Windows and Linux NVIDIA systems | Builds a GPU-specific engine on first use; later runs reuse it. |
+| TensorRT | Windows and Linux NVIDIA systems | Builds a GPU-specific engine once; it covers a range of resolutions, and later runs reuse it. |
 | DirectML | Windows | Runs the ONNX model directly on a DirectX 12 GPU. |
 | NCNN Vulkan | Windows and Linux | Runs the ONNX model directly through Vulkan. |
+| MIGraphX | Windows and Linux AMD systems | Compiles the model for each new resolution on first use; later runs reuse it. |
 
-The model, output resolution, precision, and inference stream count all affect memory use. The 6 GB VRAM recommendation is a starting point rather than a guarantee; reduce streams or process at a lower resolution when a model runs out of memory. TensorRT engines are tied to the GPU and software environment that built them.
+On Linux, several of the bundled models cannot be loaded by NCNN Vulkan, which is one reason NVIDIA systems use TensorRT by default there.
+
+The model, output resolution, precision, and inference stream count all affect memory use. The 6 GB VRAM recommendation is a starting point rather than a guarantee. Models run with 1 stream by default; if a model runs out of memory, keep streams at 1 or process at a lower resolution. TensorRT engines are tied to the GPU and software environment that built them.
+
+### Frame sizes
+
+Some models need the width and height in multiples of a fixed number. The bundled bndl animefilm models, for example, need multiples of 16. Vapourkit knows this for the models it ships: it pads the frame up (1080 to 1088, say) with the picture mirrored at its edge, runs the model, and crops the result back. This works the same on every backend.
 
 ## Model support
 
